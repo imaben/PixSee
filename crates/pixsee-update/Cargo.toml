@@ -15,7 +15,6 @@ futures = { workspace = true }
 minisign-verify = { workspace = true }
 pixsee-store = { workspace = true }
 reqwest = { workspace = true }
-rustls = { workspace = true }
 semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

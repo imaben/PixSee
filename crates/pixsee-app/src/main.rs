@@ -1,8 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use clap::Parser;
 use std::path::PathBuf;
-use tracing_subscriber::EnvFilter;
 
 #[cfg(target_os = "windows")]
 fn attach_parent_console_if_cli() {
@@ -23,46 +21,46 @@ fn attach_parent_console_if_cli() {
     }
 }
 
-#[derive(Parser, Debug)]
-#[command(
-    name = "pixsee",
-    version,
-    about = "PixSee — minimalist, silky-smooth native GPU image viewer"
-)]
-struct Cli {
-    /// Internal flag passed after a successful in-app update.
-    #[arg(long = "updated", hide = true)]
-    _updated: bool,
-
-    /// Check GitHub Releases for a newer version and print the result.
-    #[arg(long = "update-check")]
-    update_check: bool,
-
-    /// Image file(s) or folder(s) to open immediately.
-    paths: Vec<PathBuf>,
+fn print_help() {
+    println!(
+        "PixSee {}\nMinimalist, silky-smooth native GPU image viewer\n\nUsage:\n  pixsee [OPTIONS] [PATH]...\n\nOptions:\n  --update-check    Check GitHub Releases for a newer version\n  -V, --version     Print version\n  -h, --help        Print help",
+        pixsee_update::current_version()
+    );
 }
 
 fn main() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-
     #[cfg(target_os = "windows")]
     attach_parent_console_if_cli();
 
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::from_default_env().add_directive("pixsee=info".parse().unwrap()),
-        )
+        .with_max_level(tracing::Level::INFO)
         .init();
 
-    // Filter out macOS LaunchServices `-psn_...` flags when launched as a bundle.
-    let cli_args = std::env::args_os()
-        .enumerate()
-        .filter(|(idx, arg)| *idx == 0 || !arg.to_string_lossy().starts_with("-psn_"))
-        .map(|(_, arg)| arg);
+    let mut update_check = false;
+    let mut paths = Vec::new();
 
-    let cli = Cli::parse_from(cli_args);
+    for arg in std::env::args_os().skip(1) {
+        let s = arg.to_string_lossy();
+        if s.starts_with("-psn_") || s == pixsee_update::UPDATED_ARG {
+            continue;
+        }
+        match s.as_ref() {
+            "-h" | "--help" => {
+                print_help();
+                return;
+            }
+            "-V" | "--version" => {
+                println!("pixsee {}", pixsee_update::current_version());
+                return;
+            }
+            "--update-check" => {
+                update_check = true;
+            }
+            _ => paths.push(PathBuf::from(arg)),
+        }
+    }
 
-    if cli.update_check {
+    if update_check {
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let current = pixsee_update::current_version();
         match rt.block_on(pixsee_update::check_latest_version()) {
@@ -76,5 +74,5 @@ fn main() {
         return;
     }
 
-    pixsee_ui::run_gui(cli.paths);
+    pixsee_ui::run_gui(paths);
 }

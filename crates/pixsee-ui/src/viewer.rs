@@ -602,7 +602,8 @@ impl PixSeeApp {
         if show_zoom_badge {
             self.zoom_badge_until = Some(Instant::now() + Duration::from_millis(750));
         }
-        window.request_animation_frame();
+        let entity = cx.entity_id();
+        window.on_next_frame(move |_, cx| cx.notify(entity));
         cx.notify();
     }
 
@@ -1552,7 +1553,8 @@ impl Render for PixSeeApp {
                 if self.motion.is_zooming() {
                     self.zoom_badge_until = Some(now + Duration::from_millis(700));
                 }
-                window.request_animation_frame();
+                let entity = cx.entity_id();
+                window.on_next_frame(move |_, cx| cx.notify(entity));
             } else {
                 self.motion_last_tick = None;
                 if zoom_just_settled {

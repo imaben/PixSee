@@ -34,7 +34,6 @@ pub struct GithubAsset {
 }
 
 pub fn client(timeout: Duration) -> Result<reqwest::Client, UpdateError> {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(timeout)

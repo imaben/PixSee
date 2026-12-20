@@ -29,37 +29,35 @@ pixsee-ui = { path = "crates/pixsee-ui" }
 
 anyhow = "1"
 arboard = "3"
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
-clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
-directories = "5"
+directories = "6"
 futures = "0.3"
 gpui-kit = "1.0.0"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "pnm", "tga", "qoi", "hdr", "dds", "exr"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "pnm", "tga", "qoi", "hdr"] }
 kamadak-exif = "0.6"
 lru = "0.12"
 minisign-verify = "0.3"
 natord = "1"
-notify = "8"
+notify = "9"
 parking_lot = "0.12"
 psd = "0.3"
 rawler = "0.7"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots-no-provider", "stream"] }
-resvg = "0.45"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json", "stream"] }
+resvg = "0.49"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 smallvec = "1"
 sys-locale = "0.3"
 thiserror = "2"
-tiny-skia = "0.11"
+tiny-skia = "0.12"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync", "fs"] }
 toml = "0.8"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 trash = "5"
-usvg = "0.45"
+usvg = "0.49"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
@@ -74,7 +72,7 @@ new_without_default = "allow"
 
 [profile.release]
 opt-level = "z"
-lto = true
+lto = "fat"
 codegen-units = 1
 panic = "abort"
-strip = true
+strip = "symbols"
