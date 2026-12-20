@@ -1,6 +1,6 @@
 //! Cross-platform keyboard actions and shortcut bindings for PixSee.
 
-use gpui_kit::{actions, Action, KeyBinding};
+use gpui::{actions, Action, KeyBinding};
 
 actions!(
     pixsee,

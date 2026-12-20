@@ -1,6 +1,6 @@
 //! Bilingual localization (Simplified Chinese & English) with system auto-detection.
 
-use gpui_kit::SharedString;
+use gpui::SharedString;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

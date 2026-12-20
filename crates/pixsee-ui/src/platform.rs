@@ -1,7 +1,7 @@
 //! Native OS integrations: Recycle Bin, Clipboard image I/O, Always-on-Top, Reveal in Folder, File Dialogs.
 
 use anyhow::{anyhow, Result};
-use gpui_kit::Window;
+use gpui::Window;
 use std::path::Path;
 
 /// Extract the native Win32 HWND as an integer handle (0 on non-Windows).

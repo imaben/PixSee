@@ -8,14 +8,14 @@ use crate::platform;
 use crate::render_image::rgba_to_render_image;
 use crate::runtime::tokio_rt;
 use crate::shortcuts::*;
-use crate::theme::{apply_theme, resolve_is_dark, Palette};
+use crate::theme::{set_theme_preference, Palette};
+use crate::ui::{
+    h_flex, icon, title_bar_window_options, v_flex, SimpleInput, SimpleInputEvent, UiButton,
+};
 use crate::watcher::DirectoryWatcher;
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{h_flex, v_flex, Icon, Sizable as _, TitleBar};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::{
     format_zoom_percent, FitMode, Gallery, SmoothViewportMotion, SortOrder, TransformState,
     ViewportState,
@@ -84,8 +84,8 @@ pub struct PixSeeApp {
 
     // GPUI focus & inputs
     pub(crate) focus_handle: FocusHandle,
-    pub(crate) exif_search_input: Entity<InputState>,
-    pub(crate) rename_input: Entity<InputState>,
+    pub(crate) exif_search_input: Entity<SimpleInput>,
+    pub(crate) rename_input: Entity<SimpleInput>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
@@ -98,27 +98,34 @@ impl PixSeeApp {
     ) -> Self {
         let settings = load_settings().unwrap_or_default();
         init_from_setting(&settings.language);
-        let dark = resolve_is_dark(settings.theme, Some(window), cx);
-        apply_theme(dark, Some(window), cx);
+        set_theme_preference(settings.theme);
 
-        let exif_search_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t(Msg::ExifSearchPlaceholder))
-        });
-        let rename_input = cx.new(|cx| InputState::new(window, cx));
-        let sub_search = cx.subscribe(&exif_search_input, |_, _, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                cx.notify();
-            }
-        });
+        let exif_search_input = cx.new(|cx| SimpleInput::new(t(Msg::ExifSearchPlaceholder), cx));
+        let rename_input = cx.new(|cx| SimpleInput::new(t(Msg::RenameHint), cx));
+        let sub_search = cx.subscribe_in(
+            &exif_search_input,
+            window,
+            |this, _, ev: &SimpleInputEvent, window, cx| match ev {
+                SimpleInputEvent::Change => cx.notify(),
+                SimpleInputEvent::Escape => {
+                    this.focus_handle.focus(window, cx);
+                    cx.notify();
+                }
+                SimpleInputEvent::Submit => {}
+            },
+        );
         let sub_rename = cx.subscribe_in(
             &rename_input,
             window,
-            |this, _, ev: &InputEvent, window, cx| {
-                if matches!(ev, InputEvent::PressEnter { .. })
-                    && this.modal == Some(ModalKind::Rename)
-                {
+            |this, _, ev: &SimpleInputEvent, window, cx| match ev {
+                SimpleInputEvent::Submit if this.modal == Some(ModalKind::Rename) => {
                     this.commit_rename(window, cx);
                 }
+                SimpleInputEvent::Escape if this.modal == Some(ModalKind::Rename) => {
+                    this.close_modal(cx);
+                    this.focus_handle.focus(window, cx);
+                }
+                _ => {}
             },
         );
         let focus_handle = cx.focus_handle();
@@ -793,7 +800,8 @@ impl PixSeeApp {
         };
         let name = ent.file_name.clone();
         self.rename_input.update(cx, |inp, cx| {
-            inp.set_value(name, window, cx);
+            inp.set_value(name, cx);
+            inp.focus(window, cx);
         });
         self.modal = Some(ModalKind::Rename);
         cx.notify();
@@ -943,12 +951,11 @@ impl PixSeeApp {
     pub(crate) fn set_theme_pref(
         &mut self,
         pref: ThemePreference,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.settings.theme = pref;
-        let dark = resolve_is_dark(pref, Some(window), cx);
-        apply_theme(dark, Some(window), cx);
+        set_theme_preference(pref);
         let _ = save_settings(&self.settings);
         cx.notify();
     }
@@ -1097,11 +1104,7 @@ impl PixSeeApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
-                        Icon::new(Lucide::Image)
-                            .size(px(28.))
-                            .text_color(p.accent),
-                    ),
+                    .child(icon(Lucide::Image, px(28.), p.accent)),
             )
             .child(
                 div()
@@ -1121,34 +1124,37 @@ impl PixSeeApp {
                     .pt(px(6.))
                     .gap(px(8.))
                     .child(
-                        Button::new("empty-open-file")
+                        UiButton::new("empty-open-file")
                             .primary()
                             .small()
-                            .icon(Icon::new(Lucide::FolderOpen).size(px(14.)))
+                            .icon(Lucide::FolderOpen, px(14.))
                             .label(t(Msg::OpenImage))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_file_dialog(window, cx);
-                            })),
+                            }))
+                            .render_with(p),
                     )
                     .child(
-                        Button::new("empty-open-folder")
+                        UiButton::new("empty-open-folder")
                             .outline()
                             .small()
-                            .icon(Icon::new(Lucide::Folder).size(px(14.)))
+                            .icon(Lucide::Folder, px(14.))
                             .label(t(Msg::OpenFolder))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_folder_dialog(window, cx);
-                            })),
+                            }))
+                            .render_with(p),
                     )
                     .child(
-                        Button::new("empty-paste")
+                        UiButton::new("empty-paste")
                             .outline()
                             .small()
-                            .icon(Icon::new(Lucide::Clipboard).size(px(14.)))
+                            .icon(Lucide::Clipboard, px(14.))
                             .label(t(Msg::PasteClipboard))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.paste_clipboard_image(cx);
-                            })),
+                            }))
+                            .render_with(p),
                     ),
             )
             .into_any_element()
@@ -1474,11 +1480,7 @@ impl PixSeeApp {
                                 .bg(p.hud_bg)
                                 .border_1()
                                 .border_color(p.hud_border)
-                                .child(
-                                    Icon::new(Lucide::LoaderCircle)
-                                        .size(px(14.))
-                                        .text_color(p.accent),
-                                )
+                                .child(icon(Lucide::LoaderCircle, px(14.), p.accent))
                                 .child(
                                     div()
                                         .text_xs()
@@ -1590,8 +1592,8 @@ impl Render for PixSeeApp {
             window.set_window_title(&win_title);
         }
 
-        let p = Palette::for_app(cx);
-        let title_bar = self.render_title_bar(p, cx);
+        let p = Palette::for_window(window);
+        let title_bar = self.render_title_bar(p, window, cx);
         let canvas_el = self.render_canvas(p, cx);
         let exif_panel = if self.show_exif {
             Some(self.render_exif_panel(p, cx))
@@ -1728,10 +1730,7 @@ impl Render for PixSeeApp {
 }
 
 fn window_options(cx: &App) -> WindowOptions {
-    let mut opts = TitleBar::window_options();
-    if let Some(tb) = opts.titlebar.as_mut() {
-        tb.title = Some("PixSee".into());
-    }
+    let mut opts = title_bar_window_options();
     let window_size = size(px(1200.), px(780.));
     let mut bounds = Bounds::centered(None, window_size, cx);
     let existing = cx.windows().len() as f32;
@@ -1746,7 +1745,7 @@ fn window_options(cx: &App) -> WindowOptions {
 
 fn spawn_viewer_window(initial_path: Option<PathBuf>, cache: Arc<DecodeCache>, cx: &mut App) {
     let opts = window_options(cx);
-    let task = open_window(opts, cx, move |window, cx| {
+    let task = cx.open_window(opts, move |window, cx| {
         let view = cx.new(|cx| PixSeeApp::new(initial_path, cache, window, cx));
         crate::updater_watch::watch(view.clone(), window, cx);
         view
@@ -1762,7 +1761,7 @@ fn spawn_viewer_window(initial_path: Option<PathBuf>, cache: Arc<DecodeCache>, c
 pub fn run_gui(initial_paths: Vec<PathBuf>) {
     let cache = DecodeCache::new(512 * 1024 * 1024);
 
-    let app = application()
+    let app = gpui_platform::application()
         .with_assets(PixSeeAssets)
         .with_quit_mode(QuitMode::LastWindowClosed);
 
@@ -1775,9 +1774,9 @@ pub fn run_gui(initial_paths: Vec<PathBuf>) {
     });
 
     app.run(move |cx| {
-        init(cx);
         let settings = load_settings().unwrap_or_default();
         init_from_setting(&settings.language);
+        set_theme_preference(settings.theme);
         let updater = pixsee_update::Updater::new(pixsee_update::UpdaterConfig {
             auto_check: settings.check_for_updates,
             ..pixsee_update::UpdaterConfig::default()

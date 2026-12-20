@@ -1,6 +1,6 @@
 //! Fast RGBA -> GPUI `RenderImage` conversion (BGRA channel order expected by GPUI GPU textures).
 
-use gpui_kit::RenderImage;
+use gpui::RenderImage;
 use smallvec::SmallVec;
 use std::sync::Arc;
 

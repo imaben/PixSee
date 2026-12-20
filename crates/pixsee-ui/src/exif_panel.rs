@@ -3,14 +3,12 @@
 use crate::i18n::{t, Msg};
 use crate::platform;
 use crate::theme::Palette;
+use crate::ui::{h_flex, icon, v_flex, UiButton};
 use crate::viewer::PixSeeApp;
 use chrono::{DateTime, Local};
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{h_flex, v_flex, Icon, Sizable as _};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::{format_bytes, format_megapixels};
 use pixsee_decode::RawDecodeStage;
 use pixsee_exif::Histogram;
@@ -32,7 +30,7 @@ impl PixSeeApp {
                 h_flex()
                     .gap(px(6.))
                     .items_center()
-                    .child(Icon::new(Lucide::Camera).size(px(13.)).text_color(p.accent))
+                    .child(icon(Lucide::Camera, px(13.), p.accent))
                     .child(
                         div()
                             .text_xs()
@@ -47,24 +45,26 @@ impl PixSeeApp {
                     .items_center()
                     .when(decoded.is_some_and(|d| d.exif.has_exif), |el| {
                         el.child(
-                            Button::new("exif-copy-summary")
+                            UiButton::new("exif-copy-summary")
                                 .ghost()
                                 .xsmall()
-                                .icon(Icon::new(Lucide::Copy).size(px(12.)))
+                                .icon(Lucide::Copy, px(12.))
                                 .label(t(Msg::CopyExifSummary))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.copy_exif_summary(cx);
-                                })),
+                                }))
+                                .render_with(p),
                         )
                     })
                     .child(
-                        Button::new("exif-close")
+                        UiButton::new("exif-close")
                             .ghost()
                             .xsmall()
-                            .icon(Icon::new(Lucide::X).size(px(13.)))
+                            .icon(Lucide::X, px(13.))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_exif_panel(cx);
-                            })),
+                            }))
+                            .render_with(p),
                     ),
             );
 
@@ -80,7 +80,6 @@ impl PixSeeApp {
         if let Some(img) = decoded {
             let exif = &img.exif;
 
-            // 1. Camera & Exposure Summary Card (when camera EXIF exists)
             let has_shooting = exif.summary.camera.is_some()
                 || exif.summary.lens.is_some()
                 || exif.summary.focal_length.is_some()
@@ -155,10 +154,8 @@ impl PixSeeApp {
                 content = content.child(cam_card);
             }
 
-            // 2. Mini RGB / Luminance Histogram
             content = content.child(render_histogram_card(&img.histogram, p));
 
-            // 3. File & Format Info Card (always visible)
             let dims = format!(
                 "{} × {} ({})",
                 img.width,
@@ -217,22 +214,24 @@ impl PixSeeApp {
                                     h_flex()
                                         .gap(px(2.))
                                         .child(
-                                            Button::new("exif-copy-path")
+                                            UiButton::new("exif-copy-path")
                                                 .ghost()
                                                 .xsmall()
-                                                .icon(Icon::new(Lucide::Copy).size(px(11.)))
+                                                .icon(Lucide::Copy, px(11.))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.copy_current_path(cx);
-                                                })),
+                                                }))
+                                                .render_with(p),
                                         )
                                         .child(
-                                            Button::new("exif-reveal-path")
+                                            UiButton::new("exif-reveal-path")
                                                 .ghost()
                                                 .xsmall()
-                                                .icon(Icon::new(Lucide::FolderOpen).size(px(11.)))
+                                                .icon(Lucide::FolderOpen, px(11.))
                                                 .on_click(move |_, _, _| {
                                                     platform::reveal_in_folder(&path_for_reveal);
-                                                }),
+                                                })
+                                                .render_with(p),
                                         ),
                                 ),
                         )
@@ -248,7 +247,6 @@ impl PixSeeApp {
             }
             content = content.child(file_card);
 
-            // 4. Detailed Shooting Parameters (only render non-empty fields)
             let detail_rows: Vec<(Msg, &Option<String>)> = vec![
                 (Msg::ExifDateTaken, &exif.summary.date_taken),
                 (Msg::ExifProgram, &exif.details.exposure_program),
@@ -273,7 +271,6 @@ impl PixSeeApp {
                 content = content.child(shoot_card);
             }
 
-            // 5. GPS Location Card
             if let Some(ref gps) = exif.gps {
                 let coords = gps.coords_decimal.clone();
                 let url = gps.maps_url.clone();
@@ -303,31 +300,32 @@ impl PixSeeApp {
                         .pt(px(4.))
                         .gap(px(6.))
                         .child(
-                            Button::new("exif-copy-gps")
+                            UiButton::new("exif-copy-gps")
                                 .outline()
                                 .xsmall()
-                                .icon(Icon::new(Lucide::Copy).size(px(11.)))
+                                .icon(Lucide::Copy, px(11.))
                                 .label(t(Msg::CopyCoords))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(coords.clone()));
                                     this.show_toast(t(Msg::ToastCopiedTag), cx);
-                                })),
+                                }))
+                                .render_with(p),
                         )
                         .child(
-                            Button::new("exif-open-map")
+                            UiButton::new("exif-open-map")
                                 .outline()
                                 .xsmall()
-                                .icon(Icon::new(Lucide::MapPin).size(px(11.)))
+                                .icon(Lucide::MapPin, px(11.))
                                 .label(t(Msg::OpenInMap))
                                 .on_click(move |_, _, _| {
                                     platform::open_url(&url);
-                                }),
+                                })
+                                .render_with(p),
                         ),
                 );
                 content = content.child(gps_card);
             }
 
-            // 6. Collapsible Searchable All Raw EXIF Tags
             if exif.has_exif {
                 let expanded = self.exif_raw_expanded;
                 let filter_text = self
@@ -367,25 +365,20 @@ impl PixSeeApp {
                                         exif.raw_tags.len()
                                     )),
                             )
-                            .child(
-                                Icon::new(if expanded {
+                            .child(icon(
+                                if expanded {
                                     Lucide::ChevronUp
                                 } else {
                                     Lucide::ChevronDown
-                                })
-                                .size(px(13.))
-                                .text_color(p.text_muted),
-                            ),
+                                },
+                                px(13.),
+                                p.text_muted,
+                            )),
                     );
 
                 if expanded {
-                    raw_section = raw_section.child(
-                        div().w_full().pt(px(2.)).child(
-                            Input::new(&self.exif_search_input)
-                                .xsmall()
-                                .cleanable(true),
-                        ),
-                    );
+                    raw_section = raw_section
+                        .child(div().w_full().pt(px(2.)).child(self.exif_search_input.clone()));
 
                     let mut list = v_flex().w_full().gap(px(3.)).pt(px(2.));
                     for (idx, tag) in exif.raw_tags.iter().enumerate() {

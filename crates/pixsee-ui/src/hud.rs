@@ -3,17 +3,21 @@
 
 use crate::i18n::{t, Msg};
 use crate::theme::Palette;
+use crate::ui::{h_flex, icon, render_title_bar_shell, UiButton};
 use crate::viewer::PixSeeApp;
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::format_zoom_percent;
 use pixsee_decode::RawDecodeStage;
 
 impl PixSeeApp {
-    pub(crate) fn render_title_bar(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_title_bar(
+        &self,
+        p: Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let entry = self.gallery.current();
         let active_img = self.active_image.as_ref();
 
@@ -34,175 +38,159 @@ impl PixSeeApp {
 
         let meta_badge = active_img.map(|img| {
             let (ew, eh) = self.transform.effective_dimensions(img.width, img.height);
-            format!(
-                "{ew}×{eh} · {}",
-                format_zoom_percent(self.viewport.zoom)
-            )
+            format!("{ew}×{eh} · {}", format_zoom_percent(self.viewport.zoom))
         });
 
         let format_badge = active_img.map(|img| img.format.short_badge().to_string());
-        let raw_stage = active_img.map(|img| img.raw_stage).unwrap_or(RawDecodeStage::NotRaw);
+        let raw_stage = active_img
+            .map(|img| img.raw_stage)
+            .unwrap_or(RawDecodeStage::NotRaw);
 
-        TitleBar::new()
-            .child(
-                h_flex()
-                    .w_full()
-                    .h_full()
-                    .items_center()
-                    .justify_between()
-                    .pr(px(6.))
-                    .gap(px(8.))
-                    // Left: App / filename + compact metadata
-                    .child(
-                        h_flex()
-                            .min_w_0()
-                            .flex_1()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                Icon::new(Lucide::Image)
-                                    .size(px(14.))
-                                    .text_color(p.accent),
-                            )
-                            .child(
+        render_title_bar_shell(
+            p,
+            window,
+            h_flex()
+                .w_full()
+                .h_full()
+                .items_center()
+                .justify_between()
+                .pr(px(6.))
+                .gap(px(8.))
+                .child(
+                    h_flex()
+                        .min_w_0()
+                        .flex_1()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(icon(Lucide::Image, px(14.), p.accent))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(p.text)
+                                .overflow_hidden()
+                                .child(title_text),
+                        )
+                        .when_some(index_badge, |el, idx| {
+                            el.child(
                                 div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(p.surface_subtle)
                                     .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.text)
-                                    .overflow_hidden()
-                                    .child(title_text),
+                                    .text_color(p.text_secondary)
+                                    .child(idx),
                             )
-                            .when_some(index_badge, |el, idx| {
-                                el.child(
-                                    div()
-                                        .px(px(6.))
-                                        .py(px(1.))
-                                        .rounded(px(4.))
-                                        .bg(p.surface_subtle)
-                                        .text_xs()
-                                        .text_color(p.text_secondary)
-                                        .child(idx),
-                                )
-                            })
-                            .when_some(format_badge, |el, fmt| {
-                                el.child(
-                                    div()
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded(px(4.))
-                                        .bg(p.accent_subtle)
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(p.accent)
-                                        .child(fmt),
-                                )
-                            })
-                            .when(raw_stage == RawDecodeStage::EmbeddedPreview, |el| {
-                                el.child(
-                                    Button::new("tb-raw-upgrade")
-                                        .outline()
-                                        .xsmall()
-                                        .icon(Icon::new(Lucide::Sparkles).size(px(11.)))
-                                        .label(t(Msg::RawPreviewBadge))
-                                        .tooltip(t(Msg::LoadFullRaw))
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.toggle_raw_full(window, cx);
-                                        })),
-                                )
-                            })
-                            .when(raw_stage == RawDecodeStage::FullRaw, |el| {
-                                el.child(
-                                    div()
-                                        .px(px(6.))
-                                        .py(px(1.))
-                                        .rounded(px(4.))
-                                        .bg(rgba(0x30d15824))
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(p.success)
-                                        .child(t(Msg::RawFullBadge)),
-                                )
-                            })
-                            .when_some(meta_badge, |el, meta| {
-                                el.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(p.text_muted)
-                                        .child(meta),
-                                )
-                            }),
-                    )
-                    // Right: Quick unobtrusive window actions
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .child(
-                                Button::new("tb-open")
-                                    .ghost()
+                        })
+                        .when_some(format_badge, |el, fmt| {
+                            el.child(
+                                div()
+                                    .px(px(5.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(p.accent_subtle)
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.accent)
+                                    .child(fmt),
+                            )
+                        })
+                        .when(raw_stage == RawDecodeStage::EmbeddedPreview, |el| {
+                            el.child(
+                                UiButton::new("tb-raw-upgrade")
+                                    .outline()
                                     .xsmall()
-                                    .icon(Icon::new(Lucide::FolderOpen).size(px(13.)))
-                                    .tooltip(t(Msg::OpenImage))
+                                    .icon(Lucide::Sparkles, px(11.))
+                                    .label(t(Msg::RawPreviewBadge))
                                     .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_file_dialog(window, cx);
-                                    })),
+                                        this.toggle_raw_full(window, cx);
+                                    }))
+                                    .render_with(p),
                             )
-                            .child(
-                                Button::new("tb-backdrop")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(Icon::new(Lucide::Grid2x2).size(px(13.)))
-                                    .tooltip(t(Msg::BackdropLabel))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.cycle_backdrop(cx);
-                                    })),
+                        })
+                        .when(raw_stage == RawDecodeStage::FullRaw, |el| {
+                            el.child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(rgba(0x30d15824))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.success)
+                                    .child(t(Msg::RawFullBadge)),
                             )
-                            .child(
-                                Button::new("tb-pin")
-                                    .ghost()
-                                    .xsmall()
-                                    .selected(self.pinned)
-                                    .icon(
-                                        Icon::new(if self.pinned {
-                                            Lucide::Pin
-                                        } else {
-                                            Lucide::PinOff
-                                        })
-                                        .size(px(13.)),
-                                    )
-                                    .tooltip(if self.pinned {
-                                        t(Msg::UnpinWindow)
+                        })
+                        .when_some(meta_badge, |el, meta| {
+                            el.child(div().text_xs().text_color(p.text_muted).child(meta))
+                        }),
+                )
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .child(
+                            UiButton::new("tb-open")
+                                .ghost()
+                                .xsmall()
+                                .icon(Lucide::FolderOpen, px(13.))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_file_dialog(window, cx);
+                                }))
+                                .render_with(p),
+                        )
+                        .child(
+                            UiButton::new("tb-backdrop")
+                                .ghost()
+                                .xsmall()
+                                .icon(Lucide::Grid2x2, px(13.))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.cycle_backdrop(cx);
+                                }))
+                                .render_with(p),
+                        )
+                        .child(
+                            UiButton::new("tb-pin")
+                                .ghost()
+                                .xsmall()
+                                .selected(self.pinned)
+                                .icon(
+                                    if self.pinned {
+                                        Lucide::Pin
                                     } else {
-                                        t(Msg::PinWindow)
-                                    })
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.toggle_pin(window, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("tb-exif")
-                                    .ghost()
-                                    .xsmall()
-                                    .selected(self.show_exif)
-                                    .icon(Icon::new(Lucide::Info).size(px(13.)))
-                                    .tooltip(t(Msg::ExifInfo))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_exif_panel(cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("tb-settings")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(Icon::new(Lucide::Settings).size(px(13.)))
-                                    .tooltip(t(Msg::Settings))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.open_settings_modal(cx);
-                                    })),
-                            ),
-                    ),
-            )
-            .into_any_element()
+                                        Lucide::PinOff
+                                    },
+                                    px(13.),
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_pin(window, cx);
+                                }))
+                                .render_with(p),
+                        )
+                        .child(
+                            UiButton::new("tb-exif")
+                                .ghost()
+                                .xsmall()
+                                .selected(self.show_exif)
+                                .icon(Lucide::Info, px(13.))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_exif_panel(cx);
+                                }))
+                                .render_with(p),
+                        )
+                        .child(
+                            UiButton::new("tb-settings")
+                                .ghost()
+                                .xsmall()
+                                .icon(Lucide::Settings, px(13.))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_settings_modal(cx);
+                                }))
+                                .render_with(p),
+                        ),
+                ),
+        )
     }
 
     pub(crate) fn render_bottom_hud(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -225,146 +213,141 @@ impl PixSeeApp {
             .border_1()
             .border_color(p.hud_border)
             .shadow_md()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation();
-            })
-            // Navigation
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                Button::new("hud-prev")
+                UiButton::new("hud-prev")
                     .ghost()
                     .xsmall()
                     .disabled(!has_multi)
-                    .icon(Icon::new(Lucide::ChevronLeft).size(px(14.)))
-                    .tooltip(t(Msg::PrevImage))
-                    .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx))),
+                    .icon(Lucide::ChevronLeft, px(14.))
+                    .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-next")
+                UiButton::new("hud-next")
                     .ghost()
                     .xsmall()
                     .disabled(!has_multi)
-                    .icon(Icon::new(Lucide::ChevronRight).size(px(14.)))
-                    .tooltip(t(Msg::NextImage))
-                    .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx))),
+                    .icon(Lucide::ChevronRight, px(14.))
+                    .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx)))
+                    .render_with(p),
             )
             .child(hud_sep(p))
-            // Zoom
             .child(
-                Button::new("hud-zoom-out")
+                UiButton::new("hud-zoom-out")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::ZoomOut).size(px(14.)))
-                    .tooltip(t(Msg::ZoomOut))
-                    .on_click(cx.listener(|this, _, window, cx| this.zoom_step(1.0 / 1.28, window, cx))),
+                    .icon(Lucide::ZoomOut, px(14.))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.zoom_step(1.0 / 1.28, window, cx);
+                    }))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-zoom-fit")
+                UiButton::new("hud-zoom-fit")
                     .ghost()
                     .xsmall()
                     .label(format_zoom_percent(self.viewport.zoom))
-                    .tooltip(t(Msg::FitWindow))
-                    .on_click(cx.listener(|this, _, window, cx| this.reset_fit(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.reset_fit(window, cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-zoom-in")
+                UiButton::new("hud-zoom-in")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::ZoomIn).size(px(14.)))
-                    .tooltip(t(Msg::ZoomIn))
-                    .on_click(cx.listener(|this, _, window, cx| this.zoom_step(1.28, window, cx))),
+                    .icon(Lucide::ZoomIn, px(14.))
+                    .on_click(cx.listener(|this, _, window, cx| this.zoom_step(1.28, window, cx)))
+                    .render_with(p),
             )
             .child(hud_sep(p))
-            // Rotate / Flip
             .child(
-                Button::new("hud-rot-ccw")
+                UiButton::new("hud-rot-ccw")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::RotateCcw).size(px(13.)))
-                    .tooltip(t(Msg::RotateLeft))
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_ccw(cx))),
+                    .icon(Lucide::RotateCcw, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.rotate_ccw(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-rot-cw")
+                UiButton::new("hud-rot-cw")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::RotateCw).size(px(13.)))
-                    .tooltip(t(Msg::RotateRight))
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_cw(cx))),
+                    .icon(Lucide::RotateCw, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.rotate_cw(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-flip-h")
+                UiButton::new("hud-flip-h")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::FlipHorizontal2).size(px(13.)))
-                    .tooltip(t(Msg::FlipHorizontal))
-                    .on_click(cx.listener(|this, _, _, cx| this.flip_h(cx))),
+                    .icon(Lucide::FlipHorizontal2, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.flip_h(cx)))
+                    .render_with(p),
             )
             .child(hud_sep(p))
-            // Copy / Trash
             .child(
-                Button::new("hud-copy")
+                UiButton::new("hud-copy")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::Copy).size(px(13.)))
-                    .tooltip(t(Msg::CopyImage))
-                    .on_click(cx.listener(|this, _, _, cx| this.copy_current_image(cx))),
+                    .icon(Lucide::Copy, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_current_image(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-trash")
+                UiButton::new("hud-trash")
                     .ghost()
                     .xsmall()
                     .disabled(!has_file)
-                    .icon(Icon::new(Lucide::Trash).size(px(13.)))
-                    .tooltip(t(Msg::DeleteToTrash))
+                    .icon(Lucide::Trash, px(13.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.delete_current_to_trash(window, cx);
-                    })),
+                    }))
+                    .render_with(p),
             )
             .child(hud_sep(p))
-            // Filmstrip / Slideshow / EXIF / Fullscreen
             .child(
-                Button::new("hud-filmstrip")
+                UiButton::new("hud-filmstrip")
                     .ghost()
                     .xsmall()
                     .selected(self.show_filmstrip)
-                    .icon(Icon::new(Lucide::Images).size(px(13.)))
-                    .tooltip(t(Msg::Filmstrip))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_filmstrip(cx))),
+                    .icon(Lucide::Images, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_filmstrip(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-slideshow")
+                UiButton::new("hud-slideshow")
                     .ghost()
                     .xsmall()
                     .selected(self.slideshow_active)
                     .icon(
-                        Icon::new(if self.slideshow_active {
+                        if self.slideshow_active {
                             Lucide::Pause
                         } else {
                             Lucide::Play
-                        })
-                        .size(px(13.)),
+                        },
+                        px(13.),
                     )
-                    .tooltip(t(Msg::Slideshow))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_slideshow(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_slideshow(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-exif")
+                UiButton::new("hud-exif")
                     .ghost()
                     .xsmall()
                     .selected(self.show_exif)
-                    .icon(Icon::new(Lucide::Info).size(px(13.)))
-                    .tooltip(t(Msg::ExifInfo))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_exif_panel(cx))),
+                    .icon(Lucide::Info, px(13.))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_exif_panel(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("hud-fullscreen")
+                UiButton::new("hud-fullscreen")
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(Lucide::Maximize2).size(px(13.)))
-                    .tooltip(t(Msg::Fullscreen))
+                    .icon(Lucide::Maximize2, px(13.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_fullscreen(window, cx);
-                    })),
+                    }))
+                    .render_with(p),
             );
 
         Some(
@@ -404,39 +387,35 @@ impl PixSeeApp {
                 .border_color(p.hud_border)
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
-                    Button::new("anim-prev")
+                    UiButton::new("anim-prev")
                         .ghost()
                         .xsmall()
-                        .icon(Icon::new(Lucide::SkipBack).size(px(12.)))
-                        .tooltip(t(Msg::AnimPrevFrame))
-                        .on_click(cx.listener(|this, _, _, cx| this.anim_step(-1, cx))),
+                        .icon(Lucide::SkipBack, px(12.))
+                        .on_click(cx.listener(|this, _, _, cx| this.anim_step(-1, cx)))
+                        .render_with(p),
                 )
                 .child(
-                    Button::new("anim-play")
+                    UiButton::new("anim-play")
                         .ghost()
                         .xsmall()
                         .icon(
-                            Icon::new(if self.anim_playing {
+                            if self.anim_playing {
                                 Lucide::Pause
                             } else {
                                 Lucide::Play
-                            })
-                            .size(px(12.)),
+                            },
+                            px(12.),
                         )
-                        .tooltip(if self.anim_playing {
-                            t(Msg::AnimPause)
-                        } else {
-                            t(Msg::AnimPlay)
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_anim_play(cx))),
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_anim_play(cx)))
+                        .render_with(p),
                 )
                 .child(
-                    Button::new("anim-next")
+                    UiButton::new("anim-next")
                         .ghost()
                         .xsmall()
-                        .icon(Icon::new(Lucide::SkipForward).size(px(12.)))
-                        .tooltip(t(Msg::AnimNextFrame))
-                        .on_click(cx.listener(|this, _, _, cx| this.anim_step(1, cx))),
+                        .icon(Lucide::SkipForward, px(12.))
+                        .on_click(cx.listener(|this, _, _, cx| this.anim_step(1, cx)))
+                        .render_with(p),
                 )
                 .child(
                     div()
@@ -477,11 +456,7 @@ impl PixSeeApp {
                     .hover(|s| s.bg(p.surface_subtle))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx)))
-                    .child(
-                        Icon::new(Lucide::ChevronLeft)
-                            .size(px(18.))
-                            .text_color(p.text),
-                    ),
+                    .child(icon(Lucide::ChevronLeft, px(18.), p.text)),
             )
             .into_any_element();
 
@@ -509,11 +484,7 @@ impl PixSeeApp {
                     .hover(|s| s.bg(p.surface_subtle))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx)))
-                    .child(
-                        Icon::new(Lucide::ChevronRight)
-                            .size(px(18.))
-                            .text_color(p.text),
-                    ),
+                    .child(icon(Lucide::ChevronRight, px(18.), p.text)),
             )
             .into_any_element();
 

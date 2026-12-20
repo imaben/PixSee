@@ -1,4 +1,4 @@
-//! PixSee GPUI desktop shell — minimalist, silky-smooth native image viewer.
+//! PixSee pure-GPUI desktop shell — minimalist, silky-smooth, ultra-lightweight native image viewer.
 
 pub mod assets;
 pub mod exif_panel;
@@ -11,6 +11,7 @@ pub mod render_image;
 pub mod runtime;
 pub mod shortcuts;
 pub mod theme;
+pub mod ui;
 pub mod updater_watch;
 pub mod viewer;
 pub mod watcher;

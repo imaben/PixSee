@@ -1,6 +1,6 @@
 # PixSee
 
-极简、丝滑的原生跨平台看图工具，基于 **Rust + GPUI (`gpui-kit`) + Tokio** 构建。
+极简、丝滑的原生跨平台看图工具，基于 **Rust + 纯 GPUI + Tokio** 构建（零 Electron / WebView，零重型组件库，Release 单文件约 10.5 MB）。
 
 ## 核心特性
 

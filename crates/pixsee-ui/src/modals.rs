@@ -1,15 +1,13 @@
-//! Clean Ace-style modal overlays: Settings, Rename (`F2`), and Shortcuts guide (`?`).
+//! Clean Ace-style modal overlays: Settings (with auto-update), Rename (`F2`), and Shortcuts (`?`).
 
 use crate::i18n::{t, Msg};
 use crate::platform;
 use crate::theme::Palette;
+use crate::ui::{h_flex, v_flex, UiButton};
 use crate::viewer::{ModalKind, PixSeeApp};
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Sizable as _};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::{SortDirection, SortField, SortOrder};
 use pixsee_store::{CanvasBackdrop, ThemePreference, WheelBehavior};
 use pixsee_update::{UpdatePhase, Updater};
@@ -46,7 +44,6 @@ impl PixSeeApp {
         let body = v_flex()
             .w_full()
             .gap(px(12.))
-            // Theme
             .child(setting_row(
                 t(Msg::ThemeLabel),
                 h_flex()
@@ -55,6 +52,7 @@ impl PixSeeApp {
                         "set-th-sys",
                         t(Msg::ThemeSystem),
                         s.theme == ThemePreference::System,
+                        p,
                         cx.listener(|this, _, window, cx| {
                             this.set_theme_pref(ThemePreference::System, window, cx);
                         }),
@@ -63,6 +61,7 @@ impl PixSeeApp {
                         "set-th-dark",
                         t(Msg::ThemeDark),
                         s.theme == ThemePreference::Dark,
+                        p,
                         cx.listener(|this, _, window, cx| {
                             this.set_theme_pref(ThemePreference::Dark, window, cx);
                         }),
@@ -71,6 +70,7 @@ impl PixSeeApp {
                         "set-th-light",
                         t(Msg::ThemeLight),
                         s.theme == ThemePreference::Light,
+                        p,
                         cx.listener(|this, _, window, cx| {
                             this.set_theme_pref(ThemePreference::Light, window, cx);
                         }),
@@ -78,7 +78,6 @@ impl PixSeeApp {
                     .into_any_element(),
                 p,
             ))
-            // Language
             .child(setting_row(
                 t(Msg::LanguageLabel),
                 h_flex()
@@ -87,24 +86,26 @@ impl PixSeeApp {
                         "set-lang-sys",
                         t(Msg::LangSystem),
                         s.language == "system",
+                        p,
                         cx.listener(|this, _, _, cx| this.set_language_pref("system", cx)),
                     ))
                     .child(seg_btn(
                         "set-lang-zh",
                         "简体中文".into(),
                         s.language == "zh-CN",
+                        p,
                         cx.listener(|this, _, _, cx| this.set_language_pref("zh-CN", cx)),
                     ))
                     .child(seg_btn(
                         "set-lang-en",
                         "English".into(),
                         s.language == "en",
+                        p,
                         cx.listener(|this, _, _, cx| this.set_language_pref("en", cx)),
                     ))
                     .into_any_element(),
                 p,
             ))
-            // Canvas backdrop
             .child(setting_row(
                 t(Msg::BackdropLabel),
                 h_flex()
@@ -114,18 +115,21 @@ impl PixSeeApp {
                         "set-bg-th",
                         t(Msg::BackdropTheme),
                         s.backdrop == CanvasBackdrop::Theme,
+                        p,
                         cx.listener(|this, _, _, cx| this.set_backdrop(CanvasBackdrop::Theme, cx)),
                     ))
                     .child(seg_btn(
                         "set-bg-blk",
                         t(Msg::BackdropBlack),
                         s.backdrop == CanvasBackdrop::Black,
+                        p,
                         cx.listener(|this, _, _, cx| this.set_backdrop(CanvasBackdrop::Black, cx)),
                     ))
                     .child(seg_btn(
                         "set-bg-dk",
                         t(Msg::BackdropDarkGray),
                         s.backdrop == CanvasBackdrop::DarkGray,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             this.set_backdrop(CanvasBackdrop::DarkGray, cx);
                         }),
@@ -134,6 +138,7 @@ impl PixSeeApp {
                         "set-bg-chk",
                         t(Msg::BackdropCheckerboard),
                         s.backdrop == CanvasBackdrop::Checkerboard,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             this.set_backdrop(CanvasBackdrop::Checkerboard, cx);
                         }),
@@ -141,7 +146,6 @@ impl PixSeeApp {
                     .into_any_element(),
                 p,
             ))
-            // Wheel behavior
             .child(setting_row(
                 t(Msg::WheelBehaviorLabel),
                 h_flex()
@@ -150,6 +154,7 @@ impl PixSeeApp {
                         "set-wh-zoom",
                         t(Msg::WheelZoom),
                         s.wheel_behavior == WheelBehavior::Zoom,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             this.set_wheel_behavior(WheelBehavior::Zoom, cx);
                         }),
@@ -158,6 +163,7 @@ impl PixSeeApp {
                         "set-wh-nav",
                         t(Msg::WheelNavigate),
                         s.wheel_behavior == WheelBehavior::Navigate,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             this.set_wheel_behavior(WheelBehavior::Navigate, cx);
                         }),
@@ -165,7 +171,6 @@ impl PixSeeApp {
                     .into_any_element(),
                 p,
             ))
-            // Sort Order
             .child(setting_row(
                 t(Msg::SortOrderLabel),
                 h_flex()
@@ -174,6 +179,7 @@ impl PixSeeApp {
                         "set-sort-name",
                         t(Msg::SortName),
                         s.sort_field == SortField::Name,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             let dir = this.settings.sort_direction;
                             this.set_sort_order(
@@ -189,6 +195,7 @@ impl PixSeeApp {
                         "set-sort-mod",
                         t(Msg::SortModified),
                         s.sort_field == SortField::Modified,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             let dir = this.settings.sort_direction;
                             this.set_sort_order(
@@ -204,6 +211,7 @@ impl PixSeeApp {
                         "set-sort-size",
                         t(Msg::SortSize),
                         s.sort_field == SortField::Size,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             let dir = this.settings.sort_direction;
                             this.set_sort_order(
@@ -223,6 +231,7 @@ impl PixSeeApp {
                             t(Msg::SortDesc)
                         },
                         false,
+                        p,
                         cx.listener(|this, _, _, cx| {
                             let field = this.settings.sort_field;
                             let next_dir = if this.settings.sort_direction == SortDirection::Asc {
@@ -242,7 +251,6 @@ impl PixSeeApp {
                     .into_any_element(),
                 p,
             ))
-            // Slideshow interval
             .child(setting_row(
                 t(Msg::SlideshowIntervalLabel),
                 h_flex()
@@ -252,6 +260,7 @@ impl PixSeeApp {
                             SharedString::from(format!("set-ss-{secs}")),
                             SharedString::from(format!("{secs}s")),
                             s.slideshow_interval_secs == secs,
+                            p,
                             cx.listener(move |this, _, _, cx| {
                                 this.set_slideshow_interval(secs, cx);
                             }),
@@ -260,31 +269,38 @@ impl PixSeeApp {
                     .into_any_element(),
                 p,
             ))
-            // Auto-hide HUD toggle
             .child(setting_row(
                 t(Msg::AutoHideHudLabel),
                 seg_btn(
                     "set-hud-auto",
-                    if s.auto_hide_hud { "ON".into() } else { "OFF".into() },
+                    if s.auto_hide_hud {
+                        "ON".into()
+                    } else {
+                        "OFF".into()
+                    },
                     s.auto_hide_hud,
+                    p,
                     cx.listener(|this, _, _, cx| this.toggle_auto_hide_hud(cx)),
                 )
                 .into_any_element(),
                 p,
             ))
-            // Prefer Full RAW toggle
             .child(setting_row(
                 t(Msg::PreferFullRawLabel),
                 seg_btn(
                     "set-raw-full",
-                    if s.raw_prefer_full { "ON".into() } else { "OFF".into() },
+                    if s.raw_prefer_full {
+                        "ON".into()
+                    } else {
+                        "OFF".into()
+                    },
                     s.raw_prefer_full,
+                    p,
                     cx.listener(|this, _, _, cx| this.toggle_prefer_full_raw(cx)),
                 )
                 .into_any_element(),
                 p,
             ))
-            // Auto-update section
             .child(div().w_full().h(px(1.)).bg(p.hairline))
             .child(self.render_update_section(p, cx));
 
@@ -293,26 +309,35 @@ impl PixSeeApp {
             .justify_between()
             .items_center()
             .child(
-                Button::new("set-show-shortcuts")
+                UiButton::new("set-show-shortcuts")
                     .ghost()
                     .small()
-                    .icon(Icon::new(Lucide::Keyboard).size(px(13.)))
+                    .icon(Lucide::Keyboard, px(13.))
                     .label(t(Msg::Shortcuts))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.modal = Some(ModalKind::Shortcuts);
                         cx.notify();
-                    })),
+                    }))
+                    .render_with(p),
             )
             .child(
-                Button::new("set-done")
+                UiButton::new("set-done")
                     .primary()
                     .small()
                     .label(t(Msg::Close))
-                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+                    .render_with(p),
             )
             .into_any_element();
 
-        modal_shell(t(Msg::SettingsTitle), px(540.), p, body.into_any_element(), footer, cx)
+        modal_shell(
+            t(Msg::SettingsTitle),
+            px(540.),
+            p,
+            body.into_any_element(),
+            footer,
+            cx,
+        )
     }
 
     fn render_update_section(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -377,6 +402,7 @@ impl PixSeeApp {
                         "OFF".into()
                     },
                     self.settings.check_for_updates,
+                    p,
                     cx.listener(|this, _, _, cx| this.toggle_check_for_updates(cx)),
                 )
                 .into_any_element(),
@@ -398,7 +424,10 @@ impl PixSeeApp {
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.text)
-                                    .child(format!("{} · {current_ver}", t(Msg::UpdateSectionLabel))),
+                                    .child(format!(
+                                        "{} · {current_ver}",
+                                        t(Msg::UpdateSectionLabel)
+                                    )),
                             )
                             .child(
                                 div()
@@ -414,38 +443,41 @@ impl PixSeeApp {
                             .items_center()
                             .when_some(notes_url, |el, url| {
                                 el.child(
-                                    Button::new("set-upd-notes")
+                                    UiButton::new("set-upd-notes")
                                         .ghost()
                                         .xsmall()
-                                        .icon(Icon::new(Lucide::ExternalLink).size(px(11.)))
+                                        .icon(Lucide::ExternalLink, px(11.))
                                         .label(t(Msg::ViewReleaseNotes))
                                         .on_click(move |_, _, _| {
                                             platform::open_url(&url);
-                                        }),
+                                        })
+                                        .render_with(p),
                                 )
                             })
                             .when(is_ready, |el| {
                                 el.child(
-                                    Button::new("set-upd-install")
+                                    UiButton::new("set-upd-install")
                                         .primary()
                                         .xsmall()
                                         .label(t(Msg::InstallAndRestart))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.install_ready_update(cx);
-                                        })),
+                                        }))
+                                        .render_with(p),
                                 )
                             })
                             .when(!is_ready, |el| {
                                 el.child(
-                                    Button::new("set-upd-check")
+                                    UiButton::new("set-upd-check")
                                         .outline()
                                         .xsmall()
                                         .disabled(is_disabled || is_busy)
-                                        .icon(Icon::new(Lucide::RefreshCw).size(px(11.)))
+                                        .icon(Lucide::RefreshCw, px(11.))
                                         .label(t(Msg::CheckForUpdates))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.check_updates_now(cx);
-                                        })),
+                                        }))
+                                        .render_with(p),
                                 )
                             }),
                     ),
@@ -463,7 +495,7 @@ impl PixSeeApp {
                     .text_color(p.text_secondary)
                     .child(t(Msg::RenameHint)),
             )
-            .child(Input::new(&self.rename_input).small())
+            .child(self.rename_input.clone())
             .into_any_element();
 
         let footer = h_flex()
@@ -471,18 +503,20 @@ impl PixSeeApp {
             .justify_end()
             .gap(px(8.))
             .child(
-                Button::new("ren-cancel")
+                UiButton::new("ren-cancel")
                     .outline()
                     .small()
                     .label(t(Msg::Cancel))
-                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+                    .render_with(p),
             )
             .child(
-                Button::new("ren-ok")
+                UiButton::new("ren-ok")
                     .primary()
                     .small()
                     .label(t(Msg::Confirm))
-                    .on_click(cx.listener(|this, _, window, cx| this.commit_rename(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.commit_rename(window, cx)))
+                    .render_with(p),
             )
             .into_any_element();
 
@@ -526,12 +560,7 @@ impl PixSeeApp {
                             .text_color(p.text)
                             .child(*keys),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(p.text_secondary)
-                            .child(*desc),
-                    ),
+                    .child(div().text_xs().text_color(p.text_secondary).child(*desc)),
             );
         }
 
@@ -539,15 +568,23 @@ impl PixSeeApp {
             .w_full()
             .justify_end()
             .child(
-                Button::new("sc-close")
+                UiButton::new("sc-close")
                     .primary()
                     .small()
                     .label(t(Msg::Close))
-                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+                    .render_with(p),
             )
             .into_any_element();
 
-        modal_shell(t(Msg::Shortcuts), px(440.), p, list.into_any_element(), footer, cx)
+        modal_shell(
+            t(Msg::Shortcuts),
+            px(440.),
+            p,
+            list.into_any_element(),
+            footer,
+            cx,
+        )
     }
 }
 
@@ -587,11 +624,12 @@ fn modal_shell(
                         .child(title),
                 )
                 .child(
-                    Button::new("modal-x")
+                    UiButton::new("modal-x")
                         .ghost()
                         .xsmall()
-                        .icon(Icon::new(Lucide::X).size(px(13.)))
-                        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                        .icon(Lucide::X, px(13.))
+                        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+                        .render_with(p),
                 ),
         )
         .child(div().w_full().p(px(16.)).child(body))
@@ -613,12 +651,7 @@ fn setting_row(label: SharedString, control: AnyElement, p: Palette) -> Div {
         .items_center()
         .justify_between()
         .gap(px(12.))
-        .child(
-            div()
-                .text_xs()
-                .text_color(p.text_secondary)
-                .child(label),
-        )
+        .child(div().text_xs().text_color(p.text_secondary).child(label))
         .child(control)
 }
 
@@ -626,12 +659,13 @@ fn seg_btn(
     id: impl Into<ElementId>,
     label: SharedString,
     active: bool,
+    p: Palette,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Button {
-    let b = Button::new(id).xsmall().label(label).on_click(on_click);
+) -> Stateful<Div> {
+    let b = UiButton::new(id).xsmall().label(label).on_click(on_click);
     if active {
-        b.primary()
+        b.primary().render_with(p)
     } else {
-        b.outline()
+        b.outline().render_with(p)
     }
 }

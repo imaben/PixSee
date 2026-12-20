@@ -1,8 +1,11 @@
-//! Minimalist Light & Dark design system inspired by Ace.
+//! Minimalist Light & Dark design system inspired by Ace (pure GPUI, zero component bloat).
 
-use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
-use gpui_kit::*;
+use gpui::*;
 use pixsee_store::{CanvasBackdrop, ThemePreference};
+use std::sync::atomic::{AtomicU8, Ordering};
+
+// 0 = System, 1 = Dark, 2 = Light
+static THEME_PREF: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
@@ -79,8 +82,16 @@ impl Palette {
         }
     }
 
-    pub fn for_app(cx: &App) -> Self {
-        if cx.theme().is_dark() {
+    pub fn for_window(window: &Window) -> Self {
+        let dark = match THEME_PREF.load(Ordering::Relaxed) {
+            1 => true,
+            2 => false,
+            _ => matches!(
+                window.appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            ),
+        };
+        if dark {
             Self::dark()
         } else {
             Self::light()
@@ -104,27 +115,11 @@ impl Palette {
     }
 }
 
-pub fn resolve_is_dark(pref: ThemePreference, window: Option<&Window>, cx: &App) -> bool {
-    match pref {
-        ThemePreference::Dark => true,
-        ThemePreference::Light => false,
-        ThemePreference::System => {
-            let appearance = window
-                .map(|w| w.appearance())
-                .unwrap_or_else(|| cx.window_appearance());
-            matches!(
-                appearance,
-                WindowAppearance::Dark | WindowAppearance::VibrantDark
-            )
-        }
-    }
-}
-
-pub fn apply_theme(dark: bool, window: Option<&mut Window>, cx: &mut App) {
-    let mode = if dark {
-        ThemeMode::Dark
-    } else {
-        ThemeMode::Light
+pub fn set_theme_preference(pref: ThemePreference) {
+    let v = match pref {
+        ThemePreference::System => 0,
+        ThemePreference::Dark => 1,
+        ThemePreference::Light => 2,
     };
-    Theme::change(mode, window, cx);
+    THEME_PREF.store(v, Ordering::Relaxed);
 }

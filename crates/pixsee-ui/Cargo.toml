@@ -11,7 +11,9 @@ description = "Minimalist GPU-accelerated GPUI desktop interface for PixSee"
 anyhow = { workspace = true }
 arboard = { workspace = true }
 chrono = { workspace = true }
-gpui-kit = { workspace = true }
+gpui = { workspace = true }
+gpui_platform = { workspace = true }
+gpui-kit-assets = { workspace = true }
 image = { workspace = true }
 notify = { workspace = true }
 parking_lot = { workspace = true }

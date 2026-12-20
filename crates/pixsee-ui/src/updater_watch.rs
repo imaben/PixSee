@@ -1,7 +1,7 @@
 //! Lightweight UI refresh watcher for background auto-update status changes.
 
 use crate::viewer::PixSeeApp;
-use gpui_kit::*;
+use gpui::*;
 use std::time::Duration;
 
 pub(crate) fn watch(view: Entity<PixSeeApp>, window: &mut Window, cx: &mut App) {

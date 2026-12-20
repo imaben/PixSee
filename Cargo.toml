@@ -33,7 +33,9 @@ base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 directories = "6"
 futures = "0.3"
-gpui-kit = "1.0.0"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
+gpui-kit-assets = { version = "1.0.0", default-features = false, features = ["gpui-pre", "bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "pnm", "tga", "qoi", "hdr"] }
 kamadak-exif = "0.6"
 lru = "0.12"

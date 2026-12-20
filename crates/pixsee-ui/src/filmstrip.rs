@@ -1,19 +1,17 @@
 //! Collapsible bottom thumbnail filmstrip for quick visual directory browsing.
 
 use crate::theme::Palette;
+use crate::ui::{h_flex, icon};
 use crate::viewer::PixSeeApp;
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{h_flex, Icon};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_kit_assets::IconName as Lucide;
 
 impl PixSeeApp {
     pub(crate) fn render_filmstrip(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let total = self.gallery.len();
         let active = self.gallery.current_index.unwrap_or(0);
 
-        // Render a smooth centered window of up to 41 thumbnails around the active index
-        // so folders with thousands of photos stay 120fps instant!
         let window_radius = 20usize;
         let start = active.saturating_sub(window_radius);
         let end = (active + window_radius + 1).min(total);
@@ -54,18 +52,10 @@ impl PixSeeApp {
                     this.jump_to_index(idx, window, cx);
                 }))
                 .when_some(thumb_img, |el, render_img| {
-                    el.child(
-                        img(render_img)
-                            .size_full()
-                            .object_fit(ObjectFit::Cover),
-                    )
+                    el.child(img(render_img).size_full().object_fit(ObjectFit::Cover))
                 })
                 .when(!self.thumb_textures.contains_key(&entry.path), |el| {
-                    el.child(
-                        Icon::new(Lucide::Image)
-                            .size(px(16.))
-                            .text_color(p.text_muted),
-                    )
+                    el.child(icon(Lucide::Image, px(16.), p.text_muted))
                 });
 
             strip = strip.child(tile);
