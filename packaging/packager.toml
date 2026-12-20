@@ -1,0 +1,15 @@
+# cargo-packager configuration used by the Release workflow.
+product-name = "PixSee"
+name = "pixsee"
+identifier = "com.pixsee.app"
+version = "0.1.0"
+description = "Minimalist, silky-smooth native GPU image viewer"
+license-file = "../LICENSE"
+icons = ["../assets/icons/pixsee.ico", "../assets/icons/pixsee.png"]
+binaries = [{ path = "pixsee", main = true }]
+binaries-dir = "../target/release"
+out-dir = "../dist"
+
+[nsis]
+
+[appimage]

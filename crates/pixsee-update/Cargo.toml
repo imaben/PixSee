@@ -1,0 +1,27 @@
+[package]
+name = "pixsee-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "GitHub Releases auto-update with minisign verification for PixSee"
+
+[dependencies]
+base64 = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+minisign-verify = { workspace = true }
+pixsee-store = { workspace = true }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+semver = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

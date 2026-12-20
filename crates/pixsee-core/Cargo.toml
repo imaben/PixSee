@@ -1,0 +1,15 @@
+[package]
+name = "pixsee-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Core domain models, format detection, directory indexing, and viewport math for PixSee"
+
+[dependencies]
+natord = { workspace = true }
+serde = { workspace = true }
+
+[lints]
+workspace = true

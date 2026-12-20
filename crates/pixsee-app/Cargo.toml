@@ -1,0 +1,25 @@
+[package]
+name = "pixsee-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "PixSee minimalist native image viewer binary"
+default-run = "pixsee"
+
+[[bin]]
+name = "pixsee"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+pixsee-ui = { workspace = true }
+pixsee-update = { workspace = true }
+rustls = { workspace = true }
+tokio = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,35 @@
+[package]
+name = "pixsee-decode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Async multi-format image decoder (standard, animated, SVG, PSD, Camera RAW, HEIC) and LRU preloader for PixSee"
+
+[dependencies]
+anyhow = { workspace = true }
+image = { workspace = true }
+lru = { workspace = true }
+parking_lot = { workspace = true }
+pixsee-core = { workspace = true }
+pixsee-exif = { workspace = true }
+psd = { workspace = true }
+rawler = { workspace = true }
+resvg = { workspace = true }
+thiserror = { workspace = true }
+tiny-skia = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+usvg = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Imaging",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+] }
+
+[lints]
+workspace = true

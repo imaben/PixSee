@@ -1,0 +1,18 @@
+[package]
+name = "pixsee-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Persistent settings and preferences for PixSee"
+
+[dependencies]
+anyhow = { workspace = true }
+directories = { workspace = true }
+pixsee-core = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "pixsee-exif"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "EXIF metadata extraction, GPS formatting, and RGB/luma histogram computation for PixSee"
+
+[dependencies]
+kamadak-exif = { workspace = true }
+serde = { workspace = true }
+
+[lints]
+workspace = true
