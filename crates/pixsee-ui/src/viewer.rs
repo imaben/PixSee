@@ -137,7 +137,9 @@ impl PixSeeApp {
 
         let show_exif = settings.show_exif_panel;
         // Multi-file open always shows the Preview-style sidebar for this session.
-        let show_filmstrip = settings.show_filmstrip || initial_paths.len() > 1;
+        // Session-only: a single file opened from Explorer must not drag the whole folder
+        // into the sidebar. Only multi-select / folder opens (handled in open_*) show it.
+        let show_filmstrip = initial_paths.len() > 1;
         let gallery = Gallery::new(settings.sort_order());
 
         let mut app = Self {
@@ -1047,9 +1049,8 @@ impl PixSeeApp {
     }
 
     pub(crate) fn toggle_filmstrip(&mut self, cx: &mut Context<Self>) {
+        // Not persisted: the sidebar is a per-session view, never a startup default.
         self.show_filmstrip = !self.show_filmstrip;
-        self.settings.show_filmstrip = self.show_filmstrip;
-        let _ = save_settings(&self.settings);
         if self.show_filmstrip {
             self.request_visible_thumbs(cx);
         }
