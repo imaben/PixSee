@@ -256,7 +256,6 @@ pub fn render_title_bar_shell(
     window: &Window,
     content: impl IntoElement,
 ) -> AnyElement {
-    let is_maximized = window.is_maximized();
     let left_pad = if cfg!(target_os = "macos") {
         px(76.)
     } else {
@@ -265,7 +264,7 @@ pub fn render_title_bar_shell(
 
     // Drag must live only on the content strip. Putting it on the whole bar
     // makes GPUI's hit-test prefer Drag over Min/Max/Close (first match wins).
-    let mut bar = h_flex()
+    let bar = h_flex()
         .id("pixsee-titlebar")
         .h(px(34.))
         .w_full()
@@ -285,10 +284,17 @@ pub fn render_title_bar_shell(
                 .child(content),
         );
 
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window;
+        bar.into_any_element()
+    }
+
     #[cfg(not(target_os = "macos"))]
     {
         use crate::i18n::{t, Msg};
 
+        let is_maximized = window.is_maximized();
         let max_tip = if is_maximized {
             t(Msg::RestoreWindow)
         } else {
@@ -297,7 +303,7 @@ pub fn render_title_bar_shell(
         let min_tip = t(Msg::MinimizeWindow);
         let close_tip = t(Msg::CloseWindow);
 
-        bar = bar.child(
+        bar.child(
             h_flex()
                 .h_full()
                 .flex_shrink_0()
@@ -355,11 +361,9 @@ pub fn render_title_bar_shell(
                         })
                         .child(icon(IconName::X, px(13.), p.text_secondary)),
                 ),
-        );
+        )
+        .into_any_element()
     }
-
-    let _ = is_maximized;
-    bar.into_any_element()
 }
 
 // ─── Minimal Pure-GPUI Single-Line Text Input ────────────────────────────────
