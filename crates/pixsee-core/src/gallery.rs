@@ -113,6 +113,38 @@ impl Gallery {
         self.current()
     }
 
+    /// Open an explicit multi-file selection in one gallery (order preserved, no folder expand).
+    /// Directories in the list are expanded in place; duplicates are skipped.
+    pub fn open_paths(&mut self, paths: &[PathBuf]) -> Option<&ImageEntry> {
+        let mut entries = Vec::new();
+        for path in paths {
+            let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            if canonical.is_dir() {
+                for entry in scan_dir_entries(&canonical, self.sort_order) {
+                    if entries.iter().any(|e: &ImageEntry| paths_match(&e.path, &entry.path)) {
+                        continue;
+                    }
+                    entries.push(entry);
+                }
+            } else if let Some(entry) = ImageEntry::from_path(canonical) {
+                if entries.iter().any(|e| paths_match(&e.path, &entry.path)) {
+                    continue;
+                }
+                entries.push(entry);
+            }
+        }
+
+        // Selection session: don't watch/refresh as a folder index.
+        self.directory = None;
+        self.entries = entries;
+        self.current_index = if self.entries.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+        self.current()
+    }
+
     /// Re-scan the current directory, preserving the currently focused file if it still exists.
     pub fn refresh(&mut self) -> bool {
         let Some(dir) = self.directory.clone() else {
@@ -385,5 +417,43 @@ mod tests {
         let prev = g.remove_current().unwrap();
         assert_eq!(prev.file_name, "a.png");
         assert!(g.remove_current().is_none());
+    }
+
+    #[test]
+    fn open_paths_preserves_order_without_folder_expand() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("pixsee-open-paths-{stamp}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.png");
+        let b = dir.join("b.png");
+        let c = dir.join("c.png");
+        // Minimal valid 1x1 PNG
+        let png = [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00,
+            0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08,
+            0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00, 0x00, 0x00, 0x03, 0x00, 0x01, 0x00, 0x05, 0xFE,
+            0x02, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        fs::write(&a, png).unwrap();
+        fs::write(&b, png).unwrap();
+        fs::write(&c, png).unwrap();
+
+        let mut g = Gallery::new(SortOrder::default());
+        assert!(g.open_paths(&[c.clone(), a.clone()]).is_some());
+        assert_eq!(g.len(), 2);
+        assert_eq!(g.entries[0].path, std::fs::canonicalize(&c).unwrap_or(c));
+        assert_eq!(g.entries[1].path, std::fs::canonicalize(&a).unwrap_or(a));
+        assert!(g.directory.is_none());
+        assert!(!g.refresh());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

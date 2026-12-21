@@ -301,6 +301,37 @@ impl PixSeeApp {
                 .into_any_element(),
                 p,
             ))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(p.text_secondary)
+                            .child(t(Msg::DefaultOpenerLabel)),
+                    )
+                    .child(
+                        UiButton::new("set-default-opener")
+                            .outline()
+                            .xsmall()
+                            .label(t(Msg::DefaultOpenerAction))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                match crate::default_opener::setup_as_default_image_opener() {
+                                    Ok(crate::default_opener::DefaultOpenerOutcome::OpenedSystemUi) => {
+                                        this.show_toast(t(Msg::ToastDefaultOpenerOpenedUi), cx);
+                                    }
+                                    Ok(crate::default_opener::DefaultOpenerOutcome::AppliedDefaults) => {
+                                        this.show_toast(t(Msg::ToastDefaultOpenerApplied), cx);
+                                    }
+                                    Err(_) => {
+                                        this.show_toast(t(Msg::ToastDefaultOpenerFailed), cx);
+                                    }
+                                }
+                            }))
+                            .render_with(p),
+                    ),
+            )
             .child(div().w_full().h(px(1.)).bg(p.hairline))
             .child(self.render_update_section(p, cx));
 

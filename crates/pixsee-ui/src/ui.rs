@@ -294,8 +294,11 @@ pub fn render_title_bar_shell(
     {
         use crate::i18n::{t, Msg};
 
+        // In fullscreen GPUI's Windows hit-test returns None for the whole window, so
+        // WindowControlArea never fires. Fall back to plain click handlers there.
+        let is_fullscreen = window.is_fullscreen();
         let is_maximized = window.is_maximized();
-        let max_tip = if is_maximized {
+        let max_tip = if is_fullscreen || is_maximized {
             t(Msg::RestoreWindow)
         } else {
             t(Msg::MaximizeWindow)
@@ -317,6 +320,11 @@ pub fn render_title_bar_shell(
                         .items_center()
                         .justify_center()
                         .window_control_area(WindowControlArea::Min)
+                        .when(is_fullscreen, |el| {
+                            el.cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(|_, window, _| window.minimize_window())
+                        })
                         .hover(|s| s.bg(p.hover_bg))
                         .tooltip(move |_, cx| {
                             cx.new(|_| SimpleTooltip::new(min_tip.clone())).into()
@@ -332,12 +340,17 @@ pub fn render_title_bar_shell(
                         .items_center()
                         .justify_center()
                         .window_control_area(WindowControlArea::Max)
+                        .when(is_fullscreen, |el| {
+                            el.cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(|_, window, _| window.toggle_fullscreen())
+                        })
                         .hover(|s| s.bg(p.hover_bg))
                         .tooltip(move |_, cx| {
                             cx.new(|_| SimpleTooltip::new(max_tip.clone())).into()
                         })
                         .child(icon(
-                            if is_maximized {
+                            if is_fullscreen || is_maximized {
                                 IconName::Minimize2
                             } else {
                                 IconName::Maximize2
@@ -355,6 +368,11 @@ pub fn render_title_bar_shell(
                         .items_center()
                         .justify_center()
                         .window_control_area(WindowControlArea::Close)
+                        .when(is_fullscreen, |el| {
+                            el.cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(|_, window, _| window.remove_window())
+                        })
                         .hover(|s| s.bg(p.danger))
                         .tooltip(move |_, cx| {
                             cx.new(|_| SimpleTooltip::new(close_tip.clone())).into()

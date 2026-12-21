@@ -260,18 +260,54 @@ pub fn clamp_pan_coords(
     img_w: f32,
     img_h: f32,
 ) -> (f32, f32) {
+    clamp_pan_coords_ex(pan_x, pan_y, zoom, vp_w, vp_h, img_w, img_h, true)
+}
+
+/// Soft clamp used mid-zoom: only limits overflow, never force-centers.
+/// Force-centering while `disp <= viewport` fights cursor anchoring and causes a
+/// visible snap/jitter every time zoom crosses the fit threshold.
+pub fn soft_clamp_pan_coords(
+    pan_x: f32,
+    pan_y: f32,
+    zoom: f32,
+    vp_w: f32,
+    vp_h: f32,
+    img_w: f32,
+    img_h: f32,
+) -> (f32, f32) {
+    clamp_pan_coords_ex(pan_x, pan_y, zoom, vp_w, vp_h, img_w, img_h, false)
+}
+
+fn clamp_pan_coords_ex(
+    pan_x: f32,
+    pan_y: f32,
+    zoom: f32,
+    vp_w: f32,
+    vp_h: f32,
+    img_w: f32,
+    img_h: f32,
+    force_center_when_fitting: bool,
+) -> (f32, f32) {
     let disp_w = img_w * zoom;
     let disp_h = img_h * zoom;
 
     let px = if disp_w <= vp_w {
-        0.0
+        if force_center_when_fitting {
+            0.0
+        } else {
+            pan_x
+        }
     } else {
         let max_x = (disp_w - vp_w) * 0.5;
         pan_x.clamp(-max_x, max_x)
     };
 
     let py = if disp_h <= vp_h {
-        0.0
+        if force_center_when_fitting {
+            0.0
+        } else {
+            pan_y
+        }
     } else {
         let max_y = (disp_h - vp_h) * 0.5;
         pan_y.clamp(-max_y, max_y)
@@ -358,14 +394,22 @@ impl SmoothViewportMotion {
             vp.zoom
         };
         let next_target = (base_target * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.target_zoom = next_target;
+        self.target_fit_mode = FitMode::Custom;
 
-        // Lock the exact image point currently visible under `(cursor_x, cursor_y)`.
+        // Continuous wheel/trackpad events must NOT re-lock the anchor every tick.
+        // Recomputing from a clamp-adjusted pan (or a 1px cursor wobble) makes the
+        // locked image point drift and reads as zoom jitter.
+        if let Some(ZoomMotionMode::Anchored { .. }) = self.mode {
+            self.zoom_active = (self.target_zoom - vp.zoom).abs() > 1e-4;
+            let _ = (cursor_x, cursor_y, vp_w, vp_h);
+            return;
+        }
+
+        // First impulse of a gesture: lock the image point under the cursor.
         let cur_zoom = vp.zoom.max(MIN_ZOOM);
         let anchor_u = (cursor_x - vp_w * 0.5 - vp.pan_x) / cur_zoom;
         let anchor_v = (cursor_y - vp_h * 0.5 - vp.pan_y) / cur_zoom;
-
-        self.target_zoom = next_target;
-        self.target_fit_mode = FitMode::Custom;
         self.mode = Some(ZoomMotionMode::Anchored {
             cursor_x,
             cursor_y,
@@ -498,8 +542,36 @@ impl SmoothViewportMotion {
                 }) => {
                     let desired_x = cursor_x - vp_w * 0.5 - anchor_u * applied_zoom;
                     let desired_y = cursor_y - vp_h * 0.5 - anchor_v * applied_zoom;
-                    let (cx, cy) =
-                        clamp_pan_coords(desired_x, desired_y, applied_zoom, vp_w, vp_h, img_w, img_h);
+                    let (mut cx, mut cy) = soft_clamp_pan_coords(
+                        desired_x,
+                        desired_y,
+                        applied_zoom,
+                        vp_w,
+                        vp_h,
+                        img_w,
+                        img_h,
+                    );
+                    // Once the image fits, ease pan back to center with the same
+                    // smoothing alpha so settling does not hard-snap.
+                    let disp_w = img_w * applied_zoom;
+                    let disp_h = img_h * applied_zoom;
+                    if disp_w <= vp_w {
+                        cx += (0.0 - cx) * alpha;
+                    }
+                    if disp_h <= vp_h {
+                        cy += (0.0 - cy) * alpha;
+                    }
+                    if zoom_done {
+                        (cx, cy) = clamp_pan_coords(
+                            cx,
+                            cy,
+                            applied_zoom,
+                            vp_w,
+                            vp_h,
+                            img_w,
+                            img_h,
+                        );
+                    }
                     vp.pan_x = cx;
                     vp.pan_y = cy;
                     if zoom_done {
@@ -628,5 +700,45 @@ mod tests {
         }
         assert!(settled);
         assert!((vp.zoom - 2.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn repeated_wheel_impulses_keep_the_same_anchor() {
+        let mut vp = ViewportState::default();
+        vp.set_zoom_at_cursor(500.0, 400.0, 1000.0, 800.0, 4000.0, 3000.0, 1.0);
+        let mut motion = SmoothViewportMotion::default();
+        motion.impulse_zoom_at(&vp, 680.0, 290.0, 1000.0, 800.0, 1.2);
+        let ZoomMotionMode::Anchored {
+            anchor_u,
+            anchor_v,
+            cursor_x,
+            cursor_y,
+        } = motion.mode.expect("anchored")
+        else {
+            panic!("expected anchored mode");
+        };
+
+        // Later wheel ticks with a slightly different cursor must not re-lock.
+        motion.impulse_zoom_at(&vp, 682.0, 291.0, 1000.0, 800.0, 1.2);
+        let ZoomMotionMode::Anchored {
+            anchor_u: u2,
+            anchor_v: v2,
+            cursor_x: x2,
+            cursor_y: y2,
+        } = motion.mode.expect("anchored")
+        else {
+            panic!("expected anchored mode");
+        };
+        assert_eq!((anchor_u, anchor_v, cursor_x, cursor_y), (u2, v2, x2, y2));
+        assert!((motion.target_zoom - 1.2 * 1.2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn soft_clamp_does_not_force_center_while_image_fits() {
+        let (px, py) = soft_clamp_pan_coords(40.0, -25.0, 0.5, 1000.0, 800.0, 800.0, 600.0);
+        assert!((px - 40.0).abs() < 1e-4);
+        assert!((py + 25.0).abs() < 1e-4);
+        let (hx, hy) = clamp_pan_coords(40.0, -25.0, 0.5, 1000.0, 800.0, 800.0, 600.0);
+        assert_eq!((hx, hy), (0.0, 0.0));
     }
 }

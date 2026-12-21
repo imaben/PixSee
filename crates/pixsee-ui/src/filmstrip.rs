@@ -1,7 +1,7 @@
-//! Collapsible bottom thumbnail filmstrip for quick visual directory browsing.
+//! Left sidebar thumbnail strip (macOS Preview–style) for quick browsing.
 
 use crate::theme::Palette;
-use crate::ui::{h_flex, icon};
+use crate::ui::{icon, v_flex};
 use crate::viewer::PixSeeApp;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
@@ -12,21 +12,23 @@ impl PixSeeApp {
         let total = self.gallery.len();
         let active = self.gallery.current_index.unwrap_or(0);
 
-        let window_radius = 20usize;
+        // Keep a generous window around the active item so scrolling feels continuous.
+        let window_radius = 40usize;
         let start = active.saturating_sub(window_radius);
         let end = (active + window_radius + 1).min(total);
 
-        let mut strip = h_flex()
-            .id("filmstrip-scroll")
-            .h(px(78.))
-            .w_full()
-            .px(px(12.))
-            .gap(px(6.))
+        let mut strip = v_flex()
+            .id("sidebar-thumbs")
+            .w(px(112.))
+            .h_full()
+            .flex_shrink_0()
+            .px(px(10.))
+            .py(px(10.))
+            .gap(px(8.))
             .items_center()
-            .justify_center()
-            .overflow_x_scroll()
+            .overflow_y_scroll()
             .bg(p.panel_bg)
-            .border_t_1()
+            .border_r_1()
             .border_color(p.border);
 
         for idx in start..end {
@@ -36,8 +38,8 @@ impl PixSeeApp {
 
             let tile = div()
                 .id(SharedString::from(format!("thumb-{idx}")))
-                .w(px(64.))
-                .h(px(58.))
+                .w(px(88.))
+                .h(px(88.))
                 .flex_shrink_0()
                 .rounded(px(6.))
                 .overflow_hidden()
@@ -45,6 +47,7 @@ impl PixSeeApp {
                 .bg(p.surface_subtle)
                 .border_2()
                 .border_color(if is_active { p.accent } else { p.hairline })
+                .when(is_active, |el| el.shadow_sm())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -55,7 +58,7 @@ impl PixSeeApp {
                     el.child(img(render_img).size_full().object_fit(ObjectFit::Cover))
                 })
                 .when(!self.thumb_textures.contains_key(&entry.path), |el| {
-                    el.child(icon(Lucide::Image, px(16.), p.text_muted))
+                    el.child(icon(Lucide::Image, px(18.), p.text_muted))
                 });
 
             strip = strip.child(tile);

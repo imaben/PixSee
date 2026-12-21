@@ -61,7 +61,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 trash = "5"
 usvg = "0.49"
 raw-window-handle = "0.6"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+winreg = "0.55"
 
 [workspace.lints.clippy]
 field_reassign_with_default = "allow"

@@ -53,6 +53,10 @@ pub struct AppSettings {
     pub raw_prefer_full: bool,
     pub check_for_updates: bool,
     pub last_check_at: Option<String>,
+    /// Last closed / last changed window chrome: exclusive fullscreen (F11).
+    pub window_fullscreen: bool,
+    /// Last closed / last changed window chrome: maximized (title-bar double-click).
+    pub window_maximized: bool,
 }
 
 impl Default for AppSettings {
@@ -71,6 +75,8 @@ impl Default for AppSettings {
             raw_prefer_full: false,
             check_for_updates: true,
             last_check_at: None,
+            window_fullscreen: false,
+            window_maximized: false,
         }
     }
 }

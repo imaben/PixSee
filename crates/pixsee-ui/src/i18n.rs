@@ -145,6 +145,9 @@ pub enum Msg {
     SlideshowIntervalLabel,
     AutoHideHudLabel,
     PreferFullRawLabel,
+    // Default opener (opt-in registration)
+    DefaultOpenerLabel,
+    DefaultOpenerAction,
     // Updates
     UpdateSectionLabel,
     AutoCheckUpdatesLabel,
@@ -174,6 +177,9 @@ pub enum Msg {
     ToastSlideshowOn,
     ToastSlideshowOff,
     ToastLoadingFullRaw,
+    ToastDefaultOpenerFailed,
+    ToastDefaultOpenerOpenedUi,
+    ToastDefaultOpenerApplied,
     // Animation
     AnimPause,
     AnimPlay,
@@ -206,7 +212,7 @@ pub fn t_str(msg: Msg) -> &'static str {
         Msg::FlipVertical => if zh { "垂直翻转" } else { "Flip Vertical" },
         Msg::DeleteToTrash => if zh { "移入回收站" } else { "Move to Recycle Bin" },
         Msg::ExifInfo => if zh { "EXIF 与图片信息" } else { "EXIF & Info" },
-        Msg::Filmstrip => if zh { "缩略图条" } else { "Filmstrip" },
+        Msg::Filmstrip => if zh { "缩略图" } else { "Thumbnails" },
         Msg::Fullscreen => if zh { "全屏" } else { "Fullscreen" },
         Msg::PinWindow => if zh { "窗口置顶" } else { "Pin on Top" },
         Msg::UnpinWindow => if zh { "取消置顶" } else { "Unpin Window" },
@@ -284,6 +290,8 @@ pub fn t_str(msg: Msg) -> &'static str {
         Msg::SlideshowIntervalLabel => if zh { "幻灯片间隔" } else { "Slideshow Interval" },
         Msg::AutoHideHudLabel => if zh { "鼠标静止自动隐藏工具栏" } else { "Auto-hide bottom toolbar" },
         Msg::PreferFullRawLabel => if zh { "打开 RAW 时自动解全尺寸原片" } else { "Auto-decode full RAW sensor data" },
+        Msg::DefaultOpenerLabel => if zh { "默认图片打开器" } else { "Default Image Opener" },
+        Msg::DefaultOpenerAction => if zh { "设为默认打开器" } else { "Set as Default Opener" },
         Msg::UpdateSectionLabel => if zh { "软件更新" } else { "Software Update" },
         Msg::AutoCheckUpdatesLabel => if zh { "自动检查更新" } else { "Check for updates automatically" },
         Msg::CheckForUpdates => if zh { "检查更新" } else { "Check Now" },
@@ -310,6 +318,21 @@ pub fn t_str(msg: Msg) -> &'static str {
         Msg::ToastSlideshowOn => if zh { "开始幻灯片播放" } else { "Slideshow started" },
         Msg::ToastSlideshowOff => if zh { "已停止幻灯片" } else { "Slideshow stopped" },
         Msg::ToastLoadingFullRaw => if zh { "正在解码 RAW 原片…" } else { "Developing full RAW…" },
+        Msg::ToastDefaultOpenerFailed => if zh {
+            "设置默认打开器失败，请检查权限后重试"
+        } else {
+            "Could not set default opener — check permissions and try again"
+        },
+        Msg::ToastDefaultOpenerOpenedUi => if zh {
+            "已注册 PixSee，请在打开的系统页里确认设为默认"
+        } else {
+            "PixSee registered — confirm it as default in the system page that opened"
+        },
+        Msg::ToastDefaultOpenerApplied => if zh {
+            "已设为默认图片打开器"
+        } else {
+            "PixSee is now the default image opener"
+        },
         Msg::AnimPause => if zh { "暂停" } else { "Pause" },
         Msg::AnimPlay => if zh { "播放" } else { "Play" },
         Msg::AnimPrevFrame => if zh { "上一帧" } else { "Prev Frame" },

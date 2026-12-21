@@ -93,7 +93,7 @@ pub struct PixSeeApp {
 
 impl PixSeeApp {
     pub fn new(
-        initial_path: Option<PathBuf>,
+        initial_paths: Vec<PathBuf>,
         cache: Arc<DecodeCache>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -134,7 +134,8 @@ impl PixSeeApp {
         focus_handle.focus(window, cx);
 
         let show_exif = settings.show_exif_panel;
-        let show_filmstrip = settings.show_filmstrip;
+        // Multi-file open always shows the Preview-style sidebar for this session.
+        let show_filmstrip = settings.show_filmstrip || initial_paths.len() > 1;
         let gallery = Gallery::new(settings.sort_order());
 
         let mut app = Self {
@@ -185,11 +186,47 @@ impl PixSeeApp {
 
         app.start_directory_poll_loop(cx);
 
-        if let Some(path) = initial_path {
-            app.open_path(path, window, cx);
+        let bounds_sub = cx.observe_window_bounds(window, |this, window, _cx| {
+            this.persist_window_chrome(window);
+        });
+        app._subscriptions.push(bounds_sub);
+
+        window.on_window_should_close(cx, |window, _cx| {
+            let fullscreen = window.is_fullscreen();
+            let maximized = !fullscreen && window.is_maximized();
+            if let Ok(mut settings) = load_settings() {
+                if settings.window_fullscreen != fullscreen
+                    || settings.window_maximized != maximized
+                {
+                    settings.window_fullscreen = fullscreen;
+                    settings.window_maximized = maximized;
+                    let _ = save_settings(&settings);
+                }
+            }
+            true
+        });
+
+        match initial_paths.as_slice() {
+            [] => {}
+            [path] => app.open_path(path.clone(), window, cx),
+            _ => app.open_paths(initial_paths, window, cx),
         }
 
         app
+    }
+
+    /// Remember fullscreen / maximized so the next launch matches the last session.
+    pub(crate) fn persist_window_chrome(&mut self, window: &Window) {
+        let fullscreen = window.is_fullscreen();
+        let maximized = !fullscreen && window.is_maximized();
+        if self.settings.window_fullscreen == fullscreen
+            && self.settings.window_maximized == maximized
+        {
+            return;
+        }
+        self.settings.window_fullscreen = fullscreen;
+        self.settings.window_maximized = maximized;
+        let _ = save_settings(&self.settings);
     }
 
     fn start_directory_poll_loop(&self, cx: &mut Context<Self>) {
@@ -226,7 +263,12 @@ impl PixSeeApp {
     }
 
     pub fn open_path(&mut self, path: PathBuf, _window: &mut Window, cx: &mut Context<Self>) {
+        let is_folder = path.is_dir();
         if self.gallery.open_path(&path).is_some() {
+            // Opening a folder: show the Preview-style sidebar (session only, not persisted).
+            if is_folder && self.gallery.len() > 1 {
+                self.show_filmstrip = true;
+            }
             self.watcher.watch(self.gallery.directory.as_deref());
             self.load_current_image(self.settings.raw_prefer_full, cx);
         } else {
@@ -235,22 +277,43 @@ impl PixSeeApp {
         }
     }
 
+    pub fn open_paths(&mut self, paths: Vec<PathBuf>, _window: &mut Window, cx: &mut Context<Self>) {
+        if paths.len() <= 1 {
+            if let Some(path) = paths.into_iter().next() {
+                self.open_path(path, _window, cx);
+            }
+            return;
+        }
+        if self.gallery.open_paths(&paths).is_some() {
+            self.show_filmstrip = true;
+            self.watcher.watch(None);
+            self.load_current_image(self.settings.raw_prefer_full, cx);
+        } else {
+            self.error_message = Some(t(Msg::DecodeFailed).to_string());
+            cx.notify();
+        }
+    }
+
     pub(crate) fn open_file_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let receiver = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            multiple: true,
             prompt: Some(t(Msg::OpenImage)),
         });
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(mut paths))) = receiver.await else {
+            let Ok(Ok(Some(paths))) = receiver.await else {
                 return;
             };
-            let Some(path) = paths.pop() else {
+            if paths.is_empty() {
                 return;
-            };
+            }
             let _ = this.update_in(cx, |app, window, cx| {
-                app.open_path(path, window, cx);
+                if paths.len() == 1 {
+                    app.open_path(paths[0].clone(), window, cx);
+                } else {
+                    app.open_paths(paths, window, cx);
+                }
             });
         })
         .detach();
@@ -387,8 +450,8 @@ impl PixSeeApp {
             return;
         }
         let active = self.gallery.current_index.unwrap_or(0);
-        let start = active.saturating_sub(14);
-        let end = (active + 15).min(total);
+        let start = active.saturating_sub(40);
+        let end = (active + 41).min(total);
         let missing: Vec<PathBuf> = (start..end)
             .filter_map(|i| {
                 let p = &self.gallery.entries[i].path;
@@ -947,6 +1010,7 @@ impl PixSeeApp {
 
     pub(crate) fn toggle_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.toggle_fullscreen();
+        self.persist_window_chrome(window);
         cx.notify();
     }
 
@@ -1349,12 +1413,14 @@ impl PixSeeApp {
                         let Some(tex) = current_tex else {
                             return;
                         };
+                        // Snap the blit rect to whole logical pixels. Sub-pixel origins
+                        // during smooth zoom make bilinear sampling shimmer/jitter.
                         let img_bounds = Bounds::new(
                             point(
-                                bounds.origin.x + px(rect.left),
-                                bounds.origin.y + px(rect.top),
+                                bounds.origin.x + px(rect.left.round()),
+                                bounds.origin.y + px(rect.top.round()),
                             ),
-                            size(px(rect.width), px(rect.height)),
+                            size(px(rect.width.round().max(1.0)), px(rect.height.round().max(1.0))),
                         );
 
                         if show_checker {
@@ -1419,8 +1485,11 @@ impl PixSeeApp {
             )
             // Drag & drop external files / folders straight onto the viewer
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                if let Some(first) = paths.paths().first() {
-                    this.open_path(first.clone(), window, cx);
+                let paths: Vec<PathBuf> = paths.paths().to_vec();
+                match paths.as_slice() {
+                    [] => {}
+                    [one] => this.open_path(one.clone(), window, cx),
+                    _ => this.open_paths(paths, window, cx),
                 }
             }))
             // Picasa-style smooth cursor-anchored scroll zoom (or navigate when configured)
@@ -1717,7 +1786,7 @@ impl Render for PixSeeApp {
         } else {
             None
         };
-        let filmstrip = if self.show_filmstrip && !self.gallery.is_empty() {
+        let sidebar = if self.show_filmstrip && !self.gallery.is_empty() {
             Some(self.render_filmstrip(p, cx))
         } else {
             None
@@ -1826,6 +1895,7 @@ impl Render for PixSeeApp {
                     this.toggle_slideshow(cx);
                 } else if window.is_fullscreen() {
                     window.toggle_fullscreen();
+                    this.persist_window_chrome(window);
                 } else if this.show_exif {
                     this.toggle_exif_panel(cx);
                 }
@@ -1836,13 +1906,13 @@ impl Render for PixSeeApp {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .when_some(sidebar, |el, sb| el.child(sb))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .child(canvas_el)
-                            .when_some(filmstrip, |el, fs| el.child(fs)),
+                            .child(canvas_el),
                     )
                     .when_some(exif_panel, |el, panel| el.child(panel)),
             )
@@ -1859,15 +1929,22 @@ fn window_options(cx: &App) -> WindowOptions {
         bounds.origin.x += px(28.0 * existing);
         bounds.origin.y += px(28.0 * existing);
     }
-    opts.window_bounds = Some(WindowBounds::Windowed(bounds));
+    let settings = load_settings().unwrap_or_default();
+    opts.window_bounds = Some(if settings.window_fullscreen {
+        WindowBounds::Fullscreen(bounds)
+    } else if settings.window_maximized {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    });
     opts.window_min_size = Some(size(px(640.), px(440.)));
     opts
 }
 
-fn spawn_viewer_window(initial_path: Option<PathBuf>, cache: Arc<DecodeCache>, cx: &mut App) {
+fn spawn_viewer_window(initial_paths: Vec<PathBuf>, cache: Arc<DecodeCache>, cx: &mut App) {
     let opts = window_options(cx);
     let task = cx.open_window(opts, move |window, cx| {
-        let view = cx.new(|cx| PixSeeApp::new(initial_path, cache, window, cx));
+        let view = cx.new(|cx| PixSeeApp::new(initial_paths, cache, window, cx));
         crate::updater_watch::watch(view.clone(), window, cx);
         view
     });
@@ -1879,7 +1956,31 @@ fn spawn_viewer_window(initial_path: Option<PathBuf>, cache: Arc<DecodeCache>, c
     .detach();
 }
 
+/// Merge forwarded launches (e.g. Explorer multi-select) into one window.
+fn dispatch_paths(paths: Vec<PathBuf>, cache: &Arc<DecodeCache>, cx: &mut App) {
+    let existing = cx
+        .windows()
+        .into_iter()
+        .find_map(|w| w.downcast::<PixSeeApp>());
+    match existing {
+        Some(handle) => {
+            let _ = handle.update(cx, |app, window, cx| {
+                if !paths.is_empty() {
+                    app.open_paths(paths, window, cx);
+                }
+                window.activate_window();
+            });
+        }
+        None => spawn_viewer_window(paths, Arc::clone(cache), cx),
+    }
+    cx.activate(true);
+}
+
 pub fn run_gui(initial_paths: Vec<PathBuf>) {
+    let ipc_rx = match crate::single_instance::acquire(&initial_paths) {
+        crate::single_instance::Role::Forwarded => return,
+        crate::single_instance::Role::Primary(rx) => rx,
+    };
     let cache = DecodeCache::new(512 * 1024 * 1024);
 
     let app = gpui_platform::application()
@@ -1889,7 +1990,7 @@ pub fn run_gui(initial_paths: Vec<PathBuf>) {
     let cache_reopen = Arc::clone(&cache);
     app.on_reopen(move |cx| {
         if cx.windows().is_empty() {
-            spawn_viewer_window(None, Arc::clone(&cache_reopen), cx);
+            spawn_viewer_window(Vec::new(), Arc::clone(&cache_reopen), cx);
         }
         cx.activate(true);
     });
@@ -1914,17 +2015,60 @@ pub fn run_gui(initial_paths: Vec<PathBuf>) {
         });
         let cache_new = Arc::clone(&cache);
         cx.on_action(move |_: &NewWindow, cx| {
-            spawn_viewer_window(None, Arc::clone(&cache_new), cx);
+            spawn_viewer_window(Vec::new(), Arc::clone(&cache_new), cx);
             cx.activate(true);
         });
 
-        if initial_paths.is_empty() {
-            spawn_viewer_window(None, Arc::clone(&cache), cx);
-        } else {
-            for path in initial_paths {
-                spawn_viewer_window(Some(path), Arc::clone(&cache), cx);
-            }
+        // Explorer starts one process per selected file at nearly the same time. Collect
+        // everything until arrivals go quiet, then open a single window / update it.
+        let cache_ipc = Arc::clone(&cache);
+        let mut pending: Vec<PathBuf> = initial_paths;
+        let startup_with_paths = !pending.is_empty();
+        if !startup_with_paths {
+            spawn_viewer_window(Vec::new(), Arc::clone(&cache), cx);
+            cx.activate(true);
         }
-        cx.activate(true);
+        let mut waiting = startup_with_paths;
+        cx.spawn(async move |cx| {
+            let mut quiet_ticks = 0u32;
+            let mut total_ticks = 0u32;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let mut got = false;
+                if let Some(rx) = ipc_rx.as_ref() {
+                    while let Ok(batch) = rx.try_recv() {
+                        got = true;
+                        for p in batch {
+                            if !pending.contains(&p) {
+                                pending.push(p);
+                            }
+                        }
+                        // An empty batch still means "a launch happened": bring window forward.
+                        waiting = true;
+                    }
+                }
+                if !waiting {
+                    continue;
+                }
+                total_ticks += 1;
+                if got {
+                    quiet_ticks = 0;
+                } else {
+                    quiet_ticks += 1;
+                }
+                // ~250 ms of silence, or 2 s hard cap for very large selections.
+                if quiet_ticks >= 5 || total_ticks >= 40 {
+                    let paths = std::mem::take(&mut pending);
+                    waiting = false;
+                    quiet_ticks = 0;
+                    total_ticks = 0;
+                    let cache = Arc::clone(&cache_ipc);
+                    let _ = cx.update(|cx| dispatch_paths(paths, &cache, cx));
+                }
+            }
+        })
+        .detach();
     });
 }
