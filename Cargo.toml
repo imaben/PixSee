@@ -39,7 +39,7 @@ gpui-kit-assets = { version = "1.0.0", default-features = false, features = ["gp
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "pnm", "tga", "qoi", "hdr"] }
 interprocess = "2"
 kamadak-exif = "0.6"
-lru = "0.12"
+lru = "0.18"
 minisign-verify = "0.3"
 natord = "1"
 notify = "9"

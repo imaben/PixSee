@@ -11,6 +11,9 @@ on:
 
 permissions:
   contents: read
+  # rustsec/audit-check creates a Check Run; without this the action fails with
+  # "Resource not accessible by integration" even when only warnings are found.
+  checks: write
 
 concurrency:
   group: audit-${{ github.ref }}
