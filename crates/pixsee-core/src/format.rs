@@ -242,7 +242,10 @@ mod tests {
     #[test]
     fn recognizes_standard_and_pro_extensions() {
         assert_eq!(ImageFormatKind::from_extension("PNG"), ImageFormatKind::Png);
-        assert_eq!(ImageFormatKind::from_extension("heic"), ImageFormatKind::Heic);
+        assert_eq!(
+            ImageFormatKind::from_extension("heic"),
+            ImageFormatKind::Heic
+        );
         assert_eq!(ImageFormatKind::from_extension("SVG"), ImageFormatKind::Svg);
         assert_eq!(ImageFormatKind::from_extension("psd"), ImageFormatKind::Psd);
         assert_eq!(
@@ -253,7 +256,10 @@ mod tests {
             ImageFormatKind::from_extension("cr3"),
             ImageFormatKind::Raw(RawBrand::Canon)
         );
-        assert_eq!(ImageFormatKind::from_extension("txt"), ImageFormatKind::Unknown);
+        assert_eq!(
+            ImageFormatKind::from_extension("txt"),
+            ImageFormatKind::Unknown
+        );
     }
 
     #[test]
@@ -267,7 +273,10 @@ mod tests {
             ImageFormatKind::Heic
         );
         assert_eq!(
-            ImageFormatKind::detect_from_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", None),
+            ImageFormatKind::detect_from_bytes(
+                b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                None
+            ),
             ImageFormatKind::Svg
         );
     }

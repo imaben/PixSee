@@ -15,8 +15,9 @@ const DESKTOP_ID: &str = "pixsee.desktop";
 /// Common image extensions we register / offer as defaults (Windows ProgId).
 #[cfg(windows)]
 const DEFAULT_EXTS: &[&str] = &[
-    "jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "bmp", "ico", "tif", "tiff", "svg",
-    "svgz", "heic", "heif", "hif", "avif", "psd", "tga", "qoi",
+    "jpg", "jpeg", "jpe", "jfif", "png", "apng", "gif", "webp", "bmp", "ico", "tif", "tiff", "svg",
+    "svgz", "heic", "heif", "hif", "avif", "psd", "tga", "qoi", "dng", "cr2", "cr3", "nef", "arw",
+    "raf", "orf", "rw2",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,23 +34,18 @@ pub fn setup_as_default_image_opener() -> Result<DefaultOpenerOutcome> {
     #[cfg(windows)]
     {
         windows_register_and_open_ui(&exe)?;
-        return Ok(DefaultOpenerOutcome::OpenedSystemUi);
+        Ok(DefaultOpenerOutcome::OpenedSystemUi)
     }
     #[cfg(target_os = "macos")]
     {
-        macos_register_and_apply(&exe)?;
-        return Ok(DefaultOpenerOutcome::AppliedDefaults);
+        macos_register_and_apply(&exe)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         linux_install_desktop_and_apply(&exe)?;
-        return Ok(DefaultOpenerOutcome::AppliedDefaults);
+        Ok(DefaultOpenerOutcome::AppliedDefaults)
     }
-    #[cfg(not(any(
-        windows,
-        target_os = "macos",
-        all(unix, not(target_os = "macos"))
-    )))]
+    #[cfg(not(any(windows, target_os = "macos", all(unix, not(target_os = "macos")))))]
     {
         let _ = exe;
         Err(anyhow::anyhow!("Unsupported platform"))
@@ -98,7 +94,7 @@ fn windows_register_and_open_ui(exe: &Path) -> Result<()> {
         let (fa, _) =
             hkcu.create_subkey(format!("{REG_APP_KEY}\\Capabilities\\FileAssociations"))?;
         for ext in DEFAULT_EXTS {
-            fa.set_value(&format!(".{ext}"), &PROGID)?;
+            fa.set_value(format!(".{ext}"), &PROGID)?;
         }
         let (reg_apps, _) = hkcu.create_subkey("Software\\RegisteredApplications")?;
         reg_apps.set_value(APP_NAME, &format!("{REG_APP_KEY}\\Capabilities"))?;
@@ -117,8 +113,18 @@ fn windows_register_and_open_ui(exe: &Path) -> Result<()> {
             "Software\\Classes\\Applications\\{file_name}\\SupportedTypes"
         ))?;
         for ext in DEFAULT_EXTS {
-            let _ = sa.set_value(&format!(".{ext}"), &"");
+            let _ = sa.set_value(format!(".{ext}"), &"");
         }
+    }
+
+    // Notify Explorer that file associations changed so icons and "Open with" refresh immediately.
+    unsafe {
+        windows_sys::Win32::UI::Shell::SHChangeNotify(
+            windows_sys::Win32::UI::Shell::SHCNE_ASSOCCHANGED as i32,
+            windows_sys::Win32::UI::Shell::SHCNF_IDLIST,
+            std::ptr::null(),
+            std::ptr::null(),
+        );
     }
 
     // Deep-link to PixSee's defaults page (no console). Fallback: generic default apps.
@@ -183,6 +189,12 @@ fn linux_install_desktop_and_apply(exe: &Path) -> Result<()> {
         "image/x-portable-anymap",
     ];
     let mime_csv = mime_list.join(";");
+    let exe_str = exe.display().to_string();
+    let try_exec_line = if exe_str.contains(' ') {
+        String::new()
+    } else {
+        format!("TryExec={exe_str}\n")
+    };
     let content = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
@@ -190,13 +202,14 @@ fn linux_install_desktop_and_apply(exe: &Path) -> Result<()> {
          Name={APP_NAME}\n\
          Comment=Minimalist GPU image viewer\n\
          Exec=\"{exe}\" %F\n\
-         TryExec={exe}\n\
+         {try_exec}\
          Icon=image-x-generic\n\
          Terminal=false\n\
          Categories=Graphics;Viewer;2DGraphics;\n\
          MimeType={mime};\n\
          StartupNotify=false\n",
-        exe = exe.display(),
+        exe = exe_str,
+        try_exec = try_exec_line,
         mime = mime_csv
     );
     std::fs::write(&desktop_path, content).context("write desktop file")?;
@@ -205,35 +218,54 @@ fn linux_install_desktop_and_apply(exe: &Path) -> Result<()> {
         .arg(&apps)
         .status();
 
-    for mime in mime_list {
-        let status = std::process::Command::new("xdg-mime")
-            .args(["default", DESKTOP_ID, mime])
-            .status()
-            .with_context(|| format!("xdg-mime default {mime}"))?;
-        if !status.success() {
-            return Err(anyhow!("xdg-mime failed for {mime}"));
-        }
+    let status = std::process::Command::new("xdg-mime")
+        .args(["default", DESKTOP_ID])
+        .args(mime_list)
+        .status()
+        .context("xdg-mime default")?;
+    if !status.success() {
+        return Err(anyhow!("xdg-mime failed with status {status}"));
     }
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn macos_register_and_apply(exe: &Path) -> Result<()> {
+fn enclosing_app_bundle(exe: &Path) -> Option<std::path::PathBuf> {
+    use std::ffi::OsStr;
+
+    let macos_dir = exe.parent()?;
+    let contents_dir = macos_dir.parent()?;
+    let bundle_dir = contents_dir.parent()?;
+    if macos_dir.file_name() == Some(OsStr::new("MacOS"))
+        && contents_dir.file_name() == Some(OsStr::new("Contents"))
+        && bundle_dir.extension() == Some(OsStr::new("app"))
+    {
+        Some(bundle_dir.to_path_buf())
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_register_and_apply(exe: &Path) -> Result<DefaultOpenerOutcome> {
     use anyhow::anyhow;
     use std::os::unix::fs::symlink;
     use std::path::PathBuf;
 
-    let home = std::env::var_os("HOME").ok_or_else(|| anyhow!("HOME not set"))?;
-    let app_dir = PathBuf::from(&home).join("Applications").join("PixSee.app");
-    let contents = app_dir.join("Contents");
-    let macos_dir = contents.join("MacOS");
-    std::fs::create_dir_all(&macos_dir).context("create PixSee.app")?;
+    let app_dir = if let Some(bundle) = enclosing_app_bundle(exe) {
+        bundle
+    } else {
+        let home = std::env::var_os("HOME").ok_or_else(|| anyhow!("HOME not set"))?;
+        let app_dir = PathBuf::from(&home).join("Applications").join("PixSee.app");
+        let contents = app_dir.join("Contents");
+        let macos_dir = contents.join("MacOS");
+        std::fs::create_dir_all(&macos_dir).context("create PixSee.app")?;
 
-    let link = macos_dir.join("PixSee");
-    let _ = std::fs::remove_file(&link);
-    symlink(exe, &link).context("symlink MacOS/PixSee")?;
+        let link = macos_dir.join("PixSee");
+        let _ = std::fs::remove_file(&link);
+        symlink(exe, &link).context("symlink MacOS/PixSee")?;
 
-    let doc_types = r#"
+        let doc_types = r#"
     <dict>
       <key>CFBundleTypeName</key><string>Image</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
@@ -248,6 +280,7 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
         <string>public.svg-image</string>
         <string>public.webp</string>
         <string>com.microsoft.bmp</string>
+        <string>public.camera-raw-image</string>
         <string>public.image</string>
       </array>
       <key>CFBundleTypeExtensions</key>
@@ -255,12 +288,15 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
         <string>jpg</string><string>jpeg</string><string>png</string><string>gif</string>
         <string>webp</string><string>tif</string><string>tiff</string><string>bmp</string>
         <string>heic</string><string>heif</string><string>svg</string><string>psd</string>
-        <string>avif</string>
+        <string>avif</string><string>dng</string><string>cr2</string><string>cr3</string>
+        <string>nef</string><string>arw</string><string>raf</string><string>orf</string>
+        <string>rw2</string>
       </array>
     </dict>"#;
 
-    let plist = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+        let ver = env!("CARGO_PKG_VERSION");
+        let plist = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -268,8 +304,8 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
   <key>CFBundleIdentifier</key><string>com.pixsee.app</string>
   <key>CFBundleName</key><string>{APP_NAME}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>0.1.0</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>{ver}</string>
+  <key>CFBundleShortVersionString</key><string>{ver}</string>
   <key>CFBundleDocumentTypes</key>
   <array>
 {doc_types}
@@ -277,15 +313,18 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
 </dict>
 </plist>
 "#
-    );
-    std::fs::write(contents.join("Info.plist"), plist).context("write Info.plist")?;
+        );
+        std::fs::write(contents.join("Info.plist"), plist).context("write Info.plist")?;
+        app_dir
+    };
 
     let lsregister = PathBuf::from(
         "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
     );
     if lsregister.exists() {
         let _ = std::process::Command::new(&lsregister)
-            .args(["-f", &app_dir.display().to_string()])
+            .arg("-f")
+            .arg(&app_dir)
             .status();
     }
 
@@ -301,7 +340,11 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
         "public.image",
     ];
     let mut any = false;
-    if std::process::Command::new("duti").arg("-h").output().is_ok() {
+    if std::process::Command::new("duti")
+        .arg("-h")
+        .output()
+        .is_ok()
+    {
         for uti in utis {
             if std::process::Command::new("duti")
                 .args(["-s", "com.pixsee.app", uti, "all"])
@@ -314,11 +357,13 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
         }
     }
 
-    let _ = std::process::Command::new("open")
-        .args(["-R", &app_dir.display().to_string()])
-        .spawn();
-
-    if !any {
+    if any {
+        Ok(DefaultOpenerOutcome::AppliedDefaults)
+    } else {
+        let _ = std::process::Command::new("open")
+            .arg("-R")
+            .arg(&app_dir)
+            .spawn();
         let _ = std::process::Command::new("open")
             .arg("x-apple.systempreferences:com.apple.preference.defaultapps")
             .spawn()
@@ -327,6 +372,6 @@ fn macos_register_and_apply(exe: &Path) -> Result<()> {
                     .arg("/System/Applications/System Settings.app")
                     .spawn()
             });
+        Ok(DefaultOpenerOutcome::OpenedSystemUi)
     }
-    Ok(())
 }

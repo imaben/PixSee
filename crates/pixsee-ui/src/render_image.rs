@@ -9,7 +9,9 @@ pub fn rgba_to_render_image(rgba: &[u8], width: u32, height: u32) -> Option<Arc<
     if width == 0 || height == 0 {
         return None;
     }
-    let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    let expected = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
     if rgba.len() < expected {
         return None;
     }

@@ -156,7 +156,11 @@ fn collect_animation_frames(frames: image::Frames<'_>) -> Result<Vec<RgbaFrame>>
             100
         } else {
             let ms = (num as f64 / den as f64).round() as u32;
-            if ms < 16 { 100 } else { ms }
+            if ms < 16 {
+                100
+            } else {
+                ms
+            }
         };
         let buf = frame.into_buffer();
         let (width, height) = buf.dimensions();

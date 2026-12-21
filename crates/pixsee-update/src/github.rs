@@ -41,10 +41,7 @@ pub fn client(timeout: Duration) -> Result<reqwest::Client, UpdateError> {
         .map_err(|err| UpdateError::Network(err.to_string()))
 }
 
-pub async fn fetch_releases(
-    api_base: &str,
-    repo: &str,
-) -> Result<Vec<GithubRelease>, UpdateError> {
+pub async fn fetch_releases(api_base: &str, repo: &str) -> Result<Vec<GithubRelease>, UpdateError> {
     let url = format!(
         "{}/repos/{}/releases?per_page=30",
         api_base.trim_end_matches('/'),

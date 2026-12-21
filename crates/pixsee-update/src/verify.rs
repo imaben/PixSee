@@ -26,8 +26,8 @@ pub fn verify_artifact(
     let key_line = extract_key_line(public_key).ok_or_else(|| {
         UpdateError::Signature("update public key is missing or malformed".into())
     })?;
-    let pk = PublicKey::from_base64(key_line)
-        .map_err(|err| UpdateError::Signature(err.to_string()))?;
+    let pk =
+        PublicKey::from_base64(key_line).map_err(|err| UpdateError::Signature(err.to_string()))?;
     let signature = decode_signature(signature)?;
     pk.verify(data, &signature, false)
         .map_err(|err| UpdateError::Signature(err.to_string()))?;
@@ -46,8 +46,7 @@ pub fn verify_artifact(
 fn decode_signature(signature: &str) -> Result<Signature, UpdateError> {
     let trimmed = signature.trim();
     if looks_like_minisign(trimmed) {
-        return Signature::decode(trimmed)
-            .map_err(|err| UpdateError::Signature(err.to_string()));
+        return Signature::decode(trimmed).map_err(|err| UpdateError::Signature(err.to_string()));
     }
     if let Ok(bytes) = decode_base64(trimmed) {
         if let Ok(text) = std::str::from_utf8(&bytes) {

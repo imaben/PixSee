@@ -135,7 +135,9 @@ pub fn make_thumbnail(rgba: &[u8], w: u32, h: u32, max_w: u32, max_h: u32) -> De
             rgba: vec![0, 0, 0, 0],
         };
     }
-    let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32).min(1.0);
+    let scale = (max_w as f32 / w as f32)
+        .min(max_h as f32 / h as f32)
+        .min(1.0);
     let tw = ((w as f32 * scale).round() as u32).max(1);
     let th = ((h as f32 * scale).round() as u32).max(1);
 

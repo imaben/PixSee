@@ -124,9 +124,7 @@ fn find_largest_embedded_jpeg(data: &[u8]) -> Option<&[u8]> {
             }
             if let Some(end) = found_end {
                 let candidate = &data[start..end];
-                if candidate.len() >= 8 * 1024
-                    && best.is_none_or(|b| candidate.len() > b.len())
-                {
+                if candidate.len() >= 8 * 1024 && best.is_none_or(|b| candidate.len() > b.len()) {
                     best = Some(candidate);
                 }
                 i = end;

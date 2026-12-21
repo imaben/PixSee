@@ -81,11 +81,16 @@ impl Gallery {
 
     /// Open a single file (indexing its parent folder) or a directory (selecting its first image).
     pub fn open_path(&mut self, target: &Path) -> Option<&ImageEntry> {
-        let canonical_target = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+        let canonical_target =
+            std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
         if canonical_target.is_dir() {
             self.directory = Some(canonical_target.clone());
             self.entries = scan_dir_entries(&canonical_target, self.sort_order);
-            self.current_index = if self.entries.is_empty() { None } else { Some(0) };
+            self.current_index = if self.entries.is_empty() {
+                None
+            } else {
+                Some(0)
+            };
         } else {
             let dir = canonical_target.parent().map(Path::to_path_buf);
             self.directory = dir.clone();
@@ -121,7 +126,10 @@ impl Gallery {
             let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
             if canonical.is_dir() {
                 for entry in scan_dir_entries(&canonical, self.sort_order) {
-                    if entries.iter().any(|e: &ImageEntry| paths_match(&e.path, &entry.path)) {
+                    if entries
+                        .iter()
+                        .any(|e: &ImageEntry| paths_match(&e.path, &entry.path))
+                    {
                         continue;
                     }
                     entries.push(entry);
@@ -154,10 +162,9 @@ impl Gallery {
         let prev_idx = self.current_index.unwrap_or(0);
         let new_entries = scan_dir_entries(&dir, self.sort_order);
         let changed = new_entries.len() != self.entries.len()
-            || new_entries
-                .iter()
-                .zip(self.entries.iter())
-                .any(|(a, b)| a.path != b.path || a.file_size != b.file_size || a.modified != b.modified);
+            || new_entries.iter().zip(self.entries.iter()).any(|(a, b)| {
+                a.path != b.path || a.file_size != b.file_size || a.modified != b.modified
+            });
 
         self.entries = new_entries;
         if self.entries.is_empty() {
@@ -182,7 +189,10 @@ impl Gallery {
         self.sort_order = order;
         sort_entries(&mut self.entries, order);
         if let Some(path) = active_path {
-            self.current_index = self.entries.iter().position(|e| paths_match(&e.path, &path));
+            self.current_index = self
+                .entries
+                .iter()
+                .position(|e| paths_match(&e.path, &path));
         }
     }
 
@@ -360,7 +370,8 @@ pub fn sort_entries(entries: &mut [ImageEntry], order: SortOrder) {
 fn paths_match(a: &Path, b: &Path) -> bool {
     #[cfg(windows)]
     {
-        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+        a.to_string_lossy()
+            .eq_ignore_ascii_case(&b.to_string_lossy())
     }
     #[cfg(not(windows))]
     {
@@ -397,7 +408,9 @@ mod tests {
     #[test]
     fn preload_neighbors_interleaves_forward_and_backward() {
         let mut g = Gallery::new(SortOrder::default());
-        g.entries = (0..5).map(|i| make_entry(&format!("{i}.png"), 10)).collect();
+        g.entries = (0..5)
+            .map(|i| make_entry(&format!("{i}.png"), 10))
+            .collect();
         g.current_index = Some(2);
         let neighbors: Vec<String> = g
             .preload_neighbors(2)
@@ -410,7 +423,11 @@ mod tests {
     #[test]
     fn remove_current_selects_seamless_next() {
         let mut g = Gallery::new(SortOrder::default());
-        g.entries = vec![make_entry("a.png", 1), make_entry("b.png", 1), make_entry("c.png", 1)];
+        g.entries = vec![
+            make_entry("a.png", 1),
+            make_entry("b.png", 1),
+            make_entry("c.png", 1),
+        ];
         g.current_index = Some(1);
         let next = g.remove_current().unwrap();
         assert_eq!(next.file_name, "c.png");

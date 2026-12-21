@@ -112,7 +112,11 @@ impl DecodedImage {
     }
 
     /// Produce transformed pixel buffers (cached by the UI when user rotates/flips).
-    pub fn transform_frame(&self, frame_idx: usize, transform: TransformState) -> Option<RgbaFrame> {
+    pub fn transform_frame(
+        &self,
+        frame_idx: usize,
+        transform: TransformState,
+    ) -> Option<RgbaFrame> {
         let frame = self.frames.get(frame_idx)?;
         if transform.is_identity() {
             return Some(frame.clone());
@@ -135,7 +139,8 @@ impl DecodedImage {
 /// - `full_raw = true`: performs full RAW sensor demosaicing (Stage 2).
 pub fn decode_path(path: &Path, full_raw: bool) -> Result<DecodedImage> {
     let ext = path.extension().and_then(|e| e.to_str());
-    let head = read_magic_prefix(path, 512).with_context(|| format!("Failed to read {}", path.display()))?;
+    let head = read_magic_prefix(path, 512)
+        .with_context(|| format!("Failed to read {}", path.display()))?;
     let format = ImageFormatKind::detect_from_bytes(&head, ext);
 
     let exif = read_exif_from_path(path);
@@ -165,8 +170,12 @@ pub fn decode_path(path: &Path, full_raw: bool) -> Result<DecodedImage> {
     // Apply EXIF orientation for formats that do not already bake orientation into pixels.
     if orientation > 1 && !matches!(decoded.format, ImageFormatKind::Svg | ImageFormatKind::Psd) {
         for frame in &mut decoded.frames {
-            let (rotated, nw, nh) =
-                transform::apply_exif_orientation(&frame.rgba, frame.width, frame.height, orientation);
+            let (rotated, nw, nh) = transform::apply_exif_orientation(
+                &frame.rgba,
+                frame.width,
+                frame.height,
+                orientation,
+            );
             frame.rgba = rotated;
             frame.width = nw;
             frame.height = nh;

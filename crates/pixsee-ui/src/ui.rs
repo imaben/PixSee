@@ -166,7 +166,11 @@ impl UiButton {
         let (bg, hover_bg, border_color, fg) = match self.kind {
             BtnKind::Primary => (
                 p.accent,
-                if p.is_dark { rgb(0x2894ff) } else { rgb(0x0066d6) },
+                if p.is_dark {
+                    rgb(0x2894ff)
+                } else {
+                    rgb(0x0066d6)
+                },
                 p.accent,
                 rgb(0xffffff),
             ),
@@ -188,7 +192,11 @@ impl UiButton {
                 },
                 p.hover_bg,
                 rgba(0x00000000),
-                if self.selected { p.accent } else { p.text_secondary },
+                if self.selected {
+                    p.accent
+                } else {
+                    p.text_secondary
+                },
             ),
         };
 
@@ -206,9 +214,10 @@ impl UiButton {
             .justify_center()
             .rounded(px(6.))
             .bg(bg)
-            .when(self.kind == BtnKind::Outline || self.kind == BtnKind::Primary, |el| {
-                el.border_1().border_color(border_color)
-            })
+            .when(
+                self.kind == BtnKind::Outline || self.kind == BtnKind::Primary,
+                |el| el.border_1().border_color(border_color),
+            )
             .when(disabled, |el| el.opacity(0.45))
             .when(!disabled, |el| {
                 el.cursor_pointer().hover(move |s| s.bg(hover_bg))
@@ -216,7 +225,9 @@ impl UiButton {
             .when_some(tooltip, |el, tip| {
                 el.tooltip(move |_, cx| cx.new(|_| SimpleTooltip::new(tip.clone())).into())
             })
-            .when_some(self.icon_name, |el, ic| el.child(icon(ic, self.icon_size, fg)))
+            .when_some(self.icon_name, |el, ic| {
+                el.child(icon(ic, self.icon_size, fg))
+            })
             .when_some(self.label, |el, lbl| {
                 el.child(
                     div()
@@ -480,10 +491,8 @@ impl SimpleInput {
                     "v" if mods.control || mods.platform => {
                         if let Some(item) = cx.read_from_clipboard() {
                             if let Some(text) = item.text() {
-                                let clean: String = text
-                                    .chars()
-                                    .filter(|c| !matches!(c, '\r' | '\n'))
-                                    .collect();
+                                let clean: String =
+                                    text.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
                                 if !clean.is_empty() {
                                     this.value.push_str(&clean);
                                     cx.emit(SimpleInputEvent::Change);

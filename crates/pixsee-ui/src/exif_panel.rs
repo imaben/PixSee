@@ -180,11 +180,8 @@ impl PixSeeApp {
                 .child(kv_row(t(Msg::ExifColorInfo), img.color_info.clone(), p));
 
             if let Some(ent) = entry {
-                file_card = file_card.child(kv_row(
-                    t(Msg::ExifFileSize),
-                    format_bytes(ent.file_size),
-                    p,
-                ));
+                file_card =
+                    file_card.child(kv_row(t(Msg::ExifFileSize), format_bytes(ent.file_size), p));
                 if let Some(mod_time) = ent.modified {
                     let dt: DateTime<Local> = mod_time.into();
                     file_card = file_card.child(kv_row(
@@ -292,11 +289,8 @@ impl PixSeeApp {
                             .child(coords.clone()),
                     );
                 if let Some(alt) = gps.altitude_m {
-                    gps_card = gps_card.child(kv_row(
-                        t(Msg::ExifAltitude),
-                        format!("{alt:.1} m"),
-                        p,
-                    ));
+                    gps_card =
+                        gps_card.child(kv_row(t(Msg::ExifAltitude), format!("{alt:.1} m"), p));
                 }
                 gps_card = gps_card.child(
                     h_flex()
@@ -309,7 +303,9 @@ impl PixSeeApp {
                                 .icon(Lucide::Copy, px(11.))
                                 .label(t(Msg::CopyCoords))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(coords.clone()));
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        coords.clone(),
+                                    ));
                                     this.show_toast(t(Msg::ToastCopiedTag), cx);
                                 }))
                                 .render_with(p),
@@ -380,8 +376,12 @@ impl PixSeeApp {
                     );
 
                 if expanded {
-                    raw_section = raw_section
-                        .child(div().w_full().pt(px(2.)).child(self.exif_search_input.clone()));
+                    raw_section = raw_section.child(
+                        div()
+                            .w_full()
+                            .pt(px(2.))
+                            .child(self.exif_search_input.clone()),
+                    );
 
                     let mut list = v_flex().w_full().gap(px(3.)).pt(px(2.));
                     for (idx, tag) in exif.raw_tags.iter().enumerate() {
@@ -567,16 +567,11 @@ fn render_histogram_card(hist: &Histogram, p: Palette) -> Div {
                         .h(px(h_b))
                         .bg(rgba(0x0a84ff44)),
                 )
-                .child(
-                    div()
-                        .w_full()
-                        .h(px(h_l))
-                        .bg(if p.is_dark {
-                            rgba(0xebebf099)
-                        } else {
-                            rgba(0x1d1d1f88)
-                        }),
-                ),
+                .child(div().w_full().h(px(h_l)).bg(if p.is_dark {
+                    rgba(0xebebf099)
+                } else {
+                    rgba(0x1d1d1f88)
+                })),
         );
     }
 

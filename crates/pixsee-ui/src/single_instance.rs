@@ -60,7 +60,7 @@ fn bind() -> std::io::Result<interprocess::local_socket::Listener> {
     }
 }
 
-fn absolutize(paths: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn absolutize(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths
         .iter()
         .map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone()))

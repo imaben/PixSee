@@ -1,4 +1,7 @@
 /target
+/dist
+scripts/make_icon/target
+scripts/make_icon/Cargo.lock
 **/*.rs.bk
 *.pdb
 .DS_Store

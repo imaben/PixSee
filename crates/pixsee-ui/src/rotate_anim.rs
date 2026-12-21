@@ -104,14 +104,14 @@ impl RotateAnim {
         }
         let texture = self.cache_tex.clone()?;
 
-        // Keep content scale fixed (no zoom). Bounds follow the rotated AABB only.
+        // Keep content scale fixed (no zoom). Bounds follow the rotated AABB directly
+        // from start_w / start_h so 0° and 90° match full-res bounds with zero rounding pop.
         let cx = self.start_left + self.start_w * 0.5;
         let cy = self.start_top + self.start_h * 0.5;
-        let px = self.start_w / self.src_w as f32;
         let rad = angle.to_radians();
         let (ca, sa) = (rad.cos().abs(), rad.sin().abs());
-        let disp_w = (self.src_w as f32 * ca + self.src_h as f32 * sa) * px;
-        let disp_h = (self.src_w as f32 * sa + self.src_h as f32 * ca) * px;
+        let disp_w = self.start_w * ca + self.start_h * sa;
+        let disp_h = self.start_w * sa + self.start_h * ca;
 
         Some(RotateAnimSample {
             texture,
@@ -271,5 +271,27 @@ fn sample_bilinear(src: &[u8], w: i32, h: i32, x: f32, y: f32, out: &mut [u8]) {
     }
     for c in 0..4 {
         out[c] = (acc[c] / weight).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotate_90_cw_and_270_cw_are_inverses() {
+        // 3x2 distinct pixels
+        let src: Vec<u8> = (0u8..24).collect();
+        let (rw, rh, rot90) = rotate_90_cw(&src, 3, 2);
+        assert_eq!((rw, rh), (2, 3));
+        let (bw, bh, back) = rotate_270_cw(&rot90, rw, rh);
+        assert_eq!((bw, bh), (3, 2));
+        assert_eq!(back, src);
+    }
+
+    #[test]
+    fn start_rejects_empty_or_short_buffer() {
+        assert!(RotateAnim::start_cw(&[], 0, 10, (0.0, 0.0, 10.0, 10.0)).is_none());
+        assert!(RotateAnim::start_ccw(&[0u8; 8], 2, 2, (0.0, 0.0, 2.0, 2.0)).is_none());
     }
 }

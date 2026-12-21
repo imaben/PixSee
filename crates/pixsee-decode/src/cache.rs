@@ -112,7 +112,13 @@ impl DecodeCache {
         // Populate filmstrip thumbnail opportunistically from already-decoded pixels.
         if self.thumbs.lock().peek(path).is_none() {
             if let Some(first) = decoded.frames.first() {
-                let thumb = Arc::new(make_thumbnail(&first.rgba, first.width, first.height, 144, 96));
+                let thumb = Arc::new(make_thumbnail(
+                    &first.rgba,
+                    first.width,
+                    first.height,
+                    144,
+                    96,
+                ));
                 self.thumbs.lock().put(path.to_path_buf(), thumb);
             }
         }
@@ -126,14 +132,26 @@ impl DecodeCache {
         }
         if let Some(full) = self.get_cached(path, false) {
             if let Some(first) = full.frames.first() {
-                let thumb = Arc::new(make_thumbnail(&first.rgba, first.width, first.height, 144, 96));
+                let thumb = Arc::new(make_thumbnail(
+                    &first.rgba,
+                    first.width,
+                    first.height,
+                    144,
+                    96,
+                ));
                 self.thumbs.lock().put(path.to_path_buf(), thumb.clone());
                 return Some(thumb);
             }
         }
         let decoded = decode_path(path, false).ok()?;
         let first = decoded.frames.first()?;
-        let thumb = Arc::new(make_thumbnail(&first.rgba, first.width, first.height, 144, 96));
+        let thumb = Arc::new(make_thumbnail(
+            &first.rgba,
+            first.width,
+            first.height,
+            144,
+            96,
+        ));
         self.thumbs.lock().put(path.to_path_buf(), thumb.clone());
         Some(thumb)
     }

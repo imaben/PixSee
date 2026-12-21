@@ -24,7 +24,7 @@ impl PixSeeApp {
         let title_text = if let Some(ent) = entry {
             ent.file_name.clone()
         } else if active_img.is_some() {
-            "Clipboard Image".to_string()
+            t(Msg::ClipboardImage).to_string()
         } else {
             "PixSee".to_string()
         };
@@ -203,7 +203,11 @@ impl PixSeeApp {
         )
     }
 
-    pub(crate) fn render_bottom_hud(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_bottom_hud(
+        &self,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         self.active_image.as_ref()?;
         if self.settings.auto_hide_hud && !self.hud_visible {
             return None;
@@ -387,7 +391,11 @@ impl PixSeeApp {
         )
     }
 
-    pub(crate) fn render_animation_bar(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_animation_bar(
+        &self,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let img = self.active_image.as_ref()?;
         if !img.is_animated() {
             return None;
@@ -485,9 +493,7 @@ impl PixSeeApp {
                     .justify_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(p.surface_subtle))
-                    .tooltip(|_, cx| {
-                        cx.new(|_| SimpleTooltip::new(t(Msg::PrevImage))).into()
-                    })
+                    .tooltip(|_, cx| cx.new(|_| SimpleTooltip::new(t(Msg::PrevImage))).into())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx)))
                     .child(icon(Lucide::ChevronLeft, px(18.), p.text)),
@@ -516,9 +522,7 @@ impl PixSeeApp {
                     .justify_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(p.surface_subtle))
-                    .tooltip(|_, cx| {
-                        cx.new(|_| SimpleTooltip::new(t(Msg::NextImage))).into()
-                    })
+                    .tooltip(|_, cx| cx.new(|_| SimpleTooltip::new(t(Msg::NextImage))).into())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx)))
                     .child(icon(Lucide::ChevronRight, px(18.), p.text)),

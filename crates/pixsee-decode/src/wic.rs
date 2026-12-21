@@ -9,19 +9,15 @@ use std::path::Path;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICBitmapDecoder,
-    IWICFormatConverter, IWICImagingFactory, WICBitmapDitherTypeNone,
-    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnLoad,
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICBitmapDecoder, IWICFormatConverter,
+    IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut,
+    WICDecodeMetadataCacheOnLoad,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 
-pub fn decode_wic(
-    path: &Path,
-    format: ImageFormatKind,
-    exif: ExifReport,
-) -> Result<DecodedImage> {
+pub fn decode_wic(path: &Path, format: ImageFormatKind, exif: ExifReport) -> Result<DecodedImage> {
     unsafe {
         // Ignore RPC_E_CHANGED_MODE if COM is already initialized on this worker thread.
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

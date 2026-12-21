@@ -194,10 +194,14 @@ impl Updater {
         let (pending, path, bytes, key) = {
             let mut inner = self.inner.lock().expect("updater mutex");
             if inner.status.phase != UpdatePhase::Ready {
-                return Err(UpdateError::message("no verified update is ready to install"));
+                return Err(UpdateError::message(
+                    "no verified update is ready to install",
+                ));
             }
             let Some(ready) = inner.pending.clone() else {
-                return Err(UpdateError::message("no verified update is ready to install"));
+                return Err(UpdateError::message(
+                    "no verified update is ready to install",
+                ));
             };
             inner.status.phase = UpdatePhase::Installing;
             inner.status.error = None;

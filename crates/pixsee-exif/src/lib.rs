@@ -99,7 +99,10 @@ impl ExifReport {
             lines.push(format!("Software: {sw}"));
         }
         if let Some(ref gps) = self.gps {
-            lines.push(format!("GPS: {} ({}, {})", gps.coords_decimal, gps.latitude_dms, gps.longitude_dms));
+            lines.push(format!(
+                "GPS: {} ({}, {})",
+                gps.coords_decimal, gps.latitude_dms, gps.longitude_dms
+            ));
             if let Some(alt) = gps.altitude_m {
                 lines.push(format!("Altitude: {alt:.1} m"));
             }
@@ -325,13 +328,21 @@ fn get_field(exif: &Exif, tag: Tag) -> Option<&exif::Field> {
 fn get_str(exif: &Exif, tag: Tag) -> Option<String> {
     let f = get_field(exif, tag)?;
     let s = clean_display(&f.display_value().to_string());
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
 }
 
 fn get_display(exif: &Exif, tag: Tag) -> Option<String> {
     let f = get_field(exif, tag)?;
     let s = clean_display(&f.display_value().with_unit(exif).to_string());
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
 }
 
 fn get_u32(exif: &Exif, tag: Tag) -> Option<u32> {
@@ -347,7 +358,11 @@ fn get_rational_f64(exif: &Exif, tag: Tag) -> Option<f64> {
 }
 
 fn clean_display(s: &str) -> String {
-    s.trim().trim_matches('"').trim_matches('\0').trim().to_string()
+    s.trim()
+        .trim_matches('"')
+        .trim_matches('\0')
+        .trim()
+        .to_string()
 }
 
 fn combine_make_model(make: Option<&str>, model: Option<&str>) -> Option<String> {
@@ -355,7 +370,10 @@ fn combine_make_model(make: Option<&str>, model: Option<&str>) -> Option<String>
         (Some(mk), Some(md)) => {
             let mk_t = mk.trim();
             let md_t = md.trim();
-            if md_t.to_ascii_lowercase().starts_with(&mk_t.to_ascii_lowercase()) {
+            if md_t
+                .to_ascii_lowercase()
+                .starts_with(&mk_t.to_ascii_lowercase())
+            {
                 Some(md_t.to_string())
             } else {
                 Some(format!("{mk_t} {md_t}"))
@@ -447,13 +465,25 @@ fn extract_gps(exif: &Exif) -> Option<GpsInfo> {
 
     let altitude_m = get_rational_f64(exif, Tag::GPSAltitude).map(|alt| {
         let below = get_u32(exif, Tag::GPSAltitudeRef) == Some(1);
-        if below { -alt } else { alt }
+        if below {
+            -alt
+        } else {
+            alt
+        }
     });
 
-    let latitude_dms = format!("{:.0}°{:.0}'{:.1}\"{lat_hemi}", lat_dms.0, lat_dms.1, lat_dms.2);
-    let longitude_dms = format!("{:.0}°{:.0}'{:.1}\"{lon_hemi}", lon_dms.0, lon_dms.1, lon_dms.2);
+    let latitude_dms = format!(
+        "{:.0}°{:.0}'{:.1}\"{lat_hemi}",
+        lat_dms.0, lat_dms.1, lat_dms.2
+    );
+    let longitude_dms = format!(
+        "{:.0}°{:.0}'{:.1}\"{lon_hemi}",
+        lon_dms.0, lon_dms.1, lon_dms.2
+    );
     let coords_decimal = format!("{lat:.6}, {lon:.6}");
-    let maps_url = format!("https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=16/{lat:.6}/{lon:.6}");
+    let maps_url = format!(
+        "https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=16/{lat:.6}/{lon:.6}"
+    );
 
     Some(GpsInfo {
         latitude: lat,

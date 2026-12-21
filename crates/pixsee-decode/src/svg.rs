@@ -8,13 +8,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub fn decode_svg(path: &Path, exif: ExifReport) -> Result<DecodedImage> {
-    let data = std::fs::read(path).with_context(|| format!("Failed to read SVG {}", path.display()))?;
+    let data =
+        std::fs::read(path).with_context(|| format!("Failed to read SVG {}", path.display()))?;
     let mut opts = usvg::Options::default();
     opts.resources_dir = path.parent().map(Path::to_path_buf);
     opts.fontdb_mut().load_system_fonts();
 
-    let tree = usvg::Tree::from_data(&data, &opts)
-        .map_err(|e| anyhow!("SVG parse failed: {e}"))?;
+    let tree = usvg::Tree::from_data(&data, &opts).map_err(|e| anyhow!("SVG parse failed: {e}"))?;
     let size = tree.size();
     let base_w = size.width().ceil().max(1.0) as u32;
     let base_h = size.height().ceil().max(1.0) as u32;

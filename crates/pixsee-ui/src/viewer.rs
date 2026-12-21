@@ -6,10 +6,10 @@ use crate::assets::PixSeeAssets;
 use crate::i18n::{init_from_setting, t, Msg};
 use crate::platform;
 use crate::render_image::rgba_to_render_image;
+use crate::rotate_anim::{RotateAnim, RotateAnimSample};
 use crate::runtime::tokio_rt;
 use crate::shortcuts::*;
 use crate::theme::{set_theme_preference, Palette};
-use crate::rotate_anim::RotateAnim;
 use crate::ui::{
     h_flex, icon, title_bar_window_options, v_flex, SimpleInput, SimpleInputEvent, UiButton,
 };
@@ -54,6 +54,7 @@ pub struct PixSeeApp {
     pub(crate) viewport: ViewportState,
     pub(crate) motion: SmoothViewportMotion,
     pub(crate) motion_last_tick: Option<Instant>,
+    pub(crate) frame_scheduled: bool,
     pub(crate) zoom_badge_until: Option<Instant>,
     pub(crate) transform: TransformState,
     pub(crate) rotate_anim: Option<RotateAnim>,
@@ -77,6 +78,7 @@ pub struct PixSeeApp {
     pub(crate) toast: Option<SharedString>,
     pub(crate) toast_epoch: u64,
     pub(crate) modal: Option<ModalKind>,
+    pub(crate) setting_default_opener: bool,
     pub(crate) last_window_title: String,
 
     // Animation playback
@@ -153,6 +155,7 @@ impl PixSeeApp {
             viewport: ViewportState::default(),
             motion: SmoothViewportMotion::default(),
             motion_last_tick: None,
+            frame_scheduled: false,
             zoom_badge_until: None,
             transform: TransformState::default(),
             rotate_anim: None,
@@ -174,6 +177,7 @@ impl PixSeeApp {
             toast: None,
             toast_epoch: 0,
             modal: None,
+            setting_default_opener: false,
             last_window_title: "PixSee".to_string(),
             anim_frame: 0,
             anim_playing: true,
@@ -217,6 +221,12 @@ impl PixSeeApp {
 
     /// Remember fullscreen / maximized so the next launch matches the last session.
     pub(crate) fn persist_window_chrome(&mut self, window: &Window) {
+        let bounds = window.bounds();
+        // Ignore transient tiny/minimized window geometry so minimizing a maximized window
+        // does not clear `window_maximized`.
+        if bounds.size.width < px(200.) || bounds.size.height < px(200.) {
+            return;
+        }
         let fullscreen = window.is_fullscreen();
         let maximized = !fullscreen && window.is_maximized();
         if self.settings.window_fullscreen == fullscreen
@@ -264,7 +274,11 @@ impl PixSeeApp {
 
     pub fn open_path(&mut self, path: PathBuf, _window: &mut Window, cx: &mut Context<Self>) {
         let is_folder = path.is_dir();
+        let prev_dir = self.gallery.directory.clone();
         if self.gallery.open_path(&path).is_some() {
+            if prev_dir != self.gallery.directory {
+                self.thumb_textures.clear();
+            }
             // Opening a folder: show the Preview-style sidebar (session only, not persisted).
             if is_folder && self.gallery.len() > 1 {
                 self.show_filmstrip = true;
@@ -277,7 +291,12 @@ impl PixSeeApp {
         }
     }
 
-    pub fn open_paths(&mut self, paths: Vec<PathBuf>, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_paths(
+        &mut self,
+        paths: Vec<PathBuf>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if paths.len() <= 1 {
             if let Some(path) = paths.into_iter().next() {
                 self.open_path(path, _window, cx);
@@ -285,6 +304,7 @@ impl PixSeeApp {
             return;
         }
         if self.gallery.open_paths(&paths).is_some() {
+            self.thumb_textures.clear();
             self.show_filmstrip = true;
             self.watcher.watch(None);
             self.load_current_image(self.settings.raw_prefer_full, cx);
@@ -488,7 +508,8 @@ impl PixSeeApp {
         cx.spawn(async move |this, cx| {
             while let Some((path, thumb)) = rx.recv().await {
                 let updated = this.update(cx, |app, cx| {
-                    if let Some(tex) = rgba_to_render_image(&thumb.rgba, thumb.width, thumb.height) {
+                    if let Some(tex) = rgba_to_render_image(&thumb.rgba, thumb.width, thumb.height)
+                    {
                         app.thumb_textures.insert(path, tex);
                         cx.notify();
                     }
@@ -531,8 +552,6 @@ impl PixSeeApp {
             self.viewport.reset_smart_fit(vp_w, vp_h, ew, eh);
         } else {
             self.viewport.fit_mode = FitMode::Custom;
-            self.viewport.pan_x = 0.0;
-            self.viewport.pan_y = 0.0;
             self.viewport.clamp_pan(vp_w, vp_h, ew, eh);
         }
         cx.notify();
@@ -593,7 +612,11 @@ impl PixSeeApp {
                     if img.frames.len() <= 1 {
                         return None;
                     }
-                    Some(img.frames[app.anim_frame % img.frames.len()].delay_ms.max(16))
+                    Some(
+                        img.frames[app.anim_frame % img.frames.len()]
+                            .delay_ms
+                            .max(16),
+                    )
                 })
                 .ok()
                 .flatten();
@@ -686,15 +709,28 @@ impl PixSeeApp {
         }
     }
 
-    fn kick_smooth_motion(&mut self, show_zoom_badge: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn schedule_next_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.frame_scheduled {
+            return;
+        }
+        self.frame_scheduled = true;
+        let entity = cx.entity_id();
+        window.on_next_frame(move |_, cx| cx.notify(entity));
+    }
+
+    fn kick_smooth_motion(
+        &mut self,
+        show_zoom_badge: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.motion_last_tick.is_none() {
             self.motion_last_tick = Some(Instant::now());
         }
         if show_zoom_badge {
             self.zoom_badge_until = Some(Instant::now() + Duration::from_millis(750));
         }
-        let entity = cx.entity_id();
-        window.on_next_frame(move |_, cx| cx.notify(entity));
+        self.schedule_next_frame(window, cx);
         cx.notify();
     }
 
@@ -703,14 +739,8 @@ impl PixSeeApp {
             return;
         }
         let (vp_w, vp_h) = self.effective_viewport_size();
-        self.motion.impulse_zoom_at(
-            &self.viewport,
-            vp_w * 0.5,
-            vp_h * 0.5,
-            vp_w,
-            vp_h,
-            factor,
-        );
+        self.motion
+            .impulse_zoom_at(&self.viewport, vp_w * 0.5, vp_h * 0.5, vp_w, vp_h, factor);
         self.kick_smooth_motion(true, window, cx);
     }
 
@@ -781,8 +811,7 @@ impl PixSeeApp {
             self.motion.stop();
             self.motion_last_tick = None;
             self.rotate_anim = Some(anim);
-            let entity = cx.entity_id();
-            window.on_next_frame(move |_, cx| cx.notify(entity));
+            self.schedule_next_frame(window, cx);
             cx.notify();
         } else {
             if cw {
@@ -808,11 +837,17 @@ impl PixSeeApp {
     }
 
     pub(crate) fn flip_h(&mut self, cx: &mut Context<Self>) {
+        if self.rotate_anim.is_some() {
+            self.commit_rotate_anim(cx);
+        }
         self.transform.toggle_flip_h();
         self.rebuild_transformed_frames(cx);
     }
 
     pub(crate) fn flip_v(&mut self, cx: &mut Context<Self>) {
+        if self.rotate_anim.is_some() {
+            self.commit_rotate_anim(cx);
+        }
         self.transform.toggle_flip_v();
         self.rebuild_transformed_frames(cx);
     }
@@ -865,6 +900,9 @@ impl PixSeeApp {
     // ─── OS / Clipboard / File Actions ───────────────────────────────
 
     pub(crate) fn copy_current_image(&mut self, cx: &mut Context<Self>) {
+        if self.rotate_anim.is_some() {
+            self.commit_rotate_anim(cx);
+        }
         let Some(img) = self.active_image.clone() else {
             return;
         };
@@ -963,11 +1001,21 @@ impl PixSeeApp {
             self.close_modal(cx);
             return;
         }
+        if new_name == "." || new_name == ".." || new_name.contains('/') || new_name.contains('\\')
+        {
+            self.show_toast(t(Msg::ToastRenameInvalid), cx);
+            return;
+        }
         let Some(parent) = ent.path.parent() else {
             self.close_modal(cx);
             return;
         };
         let new_path = parent.join(&new_name);
+        let case_only_rename = new_name.eq_ignore_ascii_case(&ent.file_name);
+        if !case_only_rename && new_path.exists() {
+            self.show_toast(t(Msg::ToastRenameExists), cx);
+            return;
+        }
         match std::fs::rename(&ent.path, &new_path) {
             Ok(()) => {
                 self.cache.invalidate(&ent.path);
@@ -1155,6 +1203,43 @@ impl PixSeeApp {
         cx.notify();
     }
 
+    pub(crate) fn apply_default_image_opener(&mut self, cx: &mut Context<Self>) {
+        if self.setting_default_opener {
+            return;
+        }
+        self.setting_default_opener = true;
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio_rt().spawn_blocking(move || {
+            let _ = tx.send(crate::default_opener::setup_as_default_image_opener());
+        });
+
+        cx.spawn(async move |this, cx| {
+            let res = rx.await;
+            let _ = this.update(cx, |app, cx| {
+                app.setting_default_opener = false;
+                match res {
+                    Ok(Ok(crate::default_opener::DefaultOpenerOutcome::OpenedSystemUi)) => {
+                        app.show_toast(t(Msg::ToastDefaultOpenerOpenedUi), cx);
+                    }
+                    Ok(Ok(crate::default_opener::DefaultOpenerOutcome::AppliedDefaults)) => {
+                        app.show_toast(t(Msg::ToastDefaultOpenerApplied), cx);
+                    }
+                    Ok(Err(err)) => {
+                        tracing::warn!("set default image opener failed: {err:#}");
+                        app.show_toast(t(Msg::ToastDefaultOpenerFailed), cx);
+                    }
+                    Err(_) => {
+                        app.show_toast(t(Msg::ToastDefaultOpenerFailed), cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_check_for_updates(&mut self, cx: &mut Context<Self>) {
         self.settings.check_for_updates = !self.settings.check_for_updates;
         let _ = save_settings(&self.settings);
@@ -1307,24 +1392,22 @@ impl PixSeeApp {
             .into_any_element()
     }
 
-    fn render_canvas(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn render_canvas(
+        &mut self,
+        rotate_sample: Option<RotateAnimSample>,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let backdrop = self.settings.backdrop;
         let bg_color = p.backdrop_color(backdrop);
         let (vp_w, vp_h) = self.effective_viewport_size();
         let (img_w, img_h) = self.effective_image_size();
 
         // Keep fit modes responsive to window resizing or side-panel toggling when idle.
-        if self.active_image.is_some()
-            && !self.motion.is_active()
-            && self.rotate_anim.is_none()
-        {
+        if self.active_image.is_some() && !self.motion.is_active() && self.rotate_anim.is_none() {
             self.viewport.sync_for_viewport(vp_w, vp_h, img_w, img_h);
         }
 
-        let rotate_sample = self
-            .rotate_anim
-            .as_mut()
-            .and_then(|anim| anim.sample());
         let current_tex = if let Some(sample) = rotate_sample.as_ref() {
             Some(sample.texture.clone())
         } else {
@@ -1413,71 +1496,80 @@ impl PixSeeApp {
                         let Some(tex) = current_tex else {
                             return;
                         };
-                        // Snap the blit rect to whole logical pixels. Sub-pixel origins
-                        // during smooth zoom make bilinear sampling shimmer/jitter.
+                        // Pass exact unrounded float bounds:
+                        // 1) Rounding `left` and `width` separately shifts `right` and the
+                        //    image center back and forth on every zoom step (GPUI's `snap_bounds`
+                        //    already snaps `left/right/top/bottom` symmetrically in device pixels).
+                        // 2) Calling `paint_image(img_bounds, img_bounds, ...)` inside
+                        //    `with_content_mask(bounds)` bypasses GPUI's CPU integer-texel
+                        //    sub-tile cropping (`round() as i32`) and clips in exact GPU float UV
+                        //    space via `clip_to_mask`, eliminating zoomed-in texel shake.
                         let img_bounds = Bounds::new(
                             point(
-                                bounds.origin.x + px(rect.left.round()),
-                                bounds.origin.y + px(rect.top.round()),
+                                bounds.origin.x + px(rect.left),
+                                bounds.origin.y + px(rect.top),
                             ),
-                            size(px(rect.width.round().max(1.0)), px(rect.height.round().max(1.0))),
+                            size(px(rect.width.max(1.0)), px(rect.height.max(1.0))),
                         );
+                        let vis = bounds.intersect(&img_bounds);
+                        if vis.size.width <= Pixels::ZERO || vis.size.height <= Pixels::ZERO {
+                            return;
+                        }
 
                         if show_checker {
-                            let vis = bounds.intersect(&img_bounds);
-                            if vis.size.width > Pixels::ZERO && vis.size.height > Pixels::ZERO {
-                                let cell = 12.0_f32;
-                                let c1: Hsla = if is_dark {
-                                    rgb(0x26262a).into()
-                                } else {
-                                    rgb(0xe2e2e6).into()
-                                };
-                                let c2: Hsla = if is_dark {
-                                    rgb(0x1b1b1f).into()
-                                } else {
-                                    rgb(0xf5f5f8).into()
-                                };
-                                window.paint_quad(fill(vis, c2));
-                                let vx0 = f32::from(vis.origin.x);
-                                let vy0 = f32::from(vis.origin.y);
-                                let vx1 = vx0 + f32::from(vis.size.width);
-                                let vy1 = vy0 + f32::from(vis.size.height);
-                                let ix0 = f32::from(img_bounds.origin.x);
-                                let iy0 = f32::from(img_bounds.origin.y);
-                                let c_start = ((vx0 - ix0) / cell).floor() as i32;
-                                let c_end = ((vx1 - ix0) / cell).ceil() as i32;
-                                let r_start = ((vy0 - iy0) / cell).floor() as i32;
-                                let r_end = ((vy1 - iy0) / cell).ceil() as i32;
-                                for r in r_start..r_end {
-                                    for c in c_start..c_end {
-                                        if (r + c).rem_euclid(2) == 0 {
-                                            let qx0 = (ix0 + c as f32 * cell).max(vx0);
-                                            let qy0 = (iy0 + r as f32 * cell).max(vy0);
-                                            let qx1 = (ix0 + (c + 1) as f32 * cell).min(vx1);
-                                            let qy1 = (iy0 + (r + 1) as f32 * cell).min(vy1);
-                                            if qx1 > qx0 && qy1 > qy0 {
-                                                window.paint_quad(fill(
-                                                    Bounds::new(
-                                                        point(px(qx0), px(qy0)),
-                                                        size(px(qx1 - qx0), px(qy1 - qy0)),
-                                                    ),
-                                                    c1,
-                                                ));
-                                            }
+                            let cell = 12.0_f32;
+                            let c1: Hsla = if is_dark {
+                                rgb(0x26262a).into()
+                            } else {
+                                rgb(0xe2e2e6).into()
+                            };
+                            let c2: Hsla = if is_dark {
+                                rgb(0x1b1b1f).into()
+                            } else {
+                                rgb(0xf5f5f8).into()
+                            };
+                            window.paint_quad(fill(vis, c2));
+                            let vx0 = f32::from(vis.origin.x);
+                            let vy0 = f32::from(vis.origin.y);
+                            let vx1 = vx0 + f32::from(vis.size.width);
+                            let vy1 = vy0 + f32::from(vis.size.height);
+                            let ix0 = f32::from(img_bounds.origin.x);
+                            let iy0 = f32::from(img_bounds.origin.y);
+                            let c_start = ((vx0 - ix0) / cell).floor() as i32;
+                            let c_end = ((vx1 - ix0) / cell).ceil() as i32;
+                            let r_start = ((vy0 - iy0) / cell).floor() as i32;
+                            let r_end = ((vy1 - iy0) / cell).ceil() as i32;
+                            for r in r_start..r_end {
+                                for c in c_start..c_end {
+                                    if (r + c).rem_euclid(2) == 0 {
+                                        let qx0 = (ix0 + c as f32 * cell).max(vx0);
+                                        let qy0 = (iy0 + r as f32 * cell).max(vy0);
+                                        let qx1 = (ix0 + (c + 1) as f32 * cell).min(vx1);
+                                        let qy1 = (iy0 + (r + 1) as f32 * cell).min(vy1);
+                                        if qx1 > qx0 && qy1 > qy0 {
+                                            window.paint_quad(fill(
+                                                Bounds::new(
+                                                    point(px(qx0), px(qy0)),
+                                                    size(px(qx1 - qx0), px(qy1 - qy0)),
+                                                ),
+                                                c1,
+                                            ));
                                         }
                                     }
                                 }
                             }
                         }
 
-                        let _ = window.paint_image(
-                            bounds,
-                            img_bounds,
-                            Corners::default(),
-                            tex,
-                            0,
-                            false,
-                        );
+                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            let _ = window.paint_image(
+                                img_bounds,
+                                img_bounds,
+                                Corners::default(),
+                                tex,
+                                0,
+                                false,
+                            );
+                        });
                     },
                 )
                 .absolute()
@@ -1688,12 +1780,7 @@ impl PixSeeApp {
                                         .text_color(p.danger)
                                         .child(t(Msg::DecodeFailed)),
                                 )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(p.text_secondary)
-                                        .child(err),
-                                ),
+                                .child(div().text_xs().text_color(p.text_secondary).child(err)),
                         ),
                 )
             })
@@ -1709,19 +1796,24 @@ impl PixSeeApp {
 
 impl Render for PixSeeApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Drive 90° rotate transition frames until the discrete transform commits.
-        if self.rotate_anim.is_some() {
-            let finished = self
-                .rotate_anim
-                .as_mut()
-                .is_some_and(|anim| anim.sample().is_none());
-            if finished {
-                self.commit_rotate_anim(cx);
-            } else {
-                let entity = cx.entity_id();
-                window.on_next_frame(move |_, cx| cx.notify(entity));
+        self.frame_scheduled = false;
+
+        // Drive 90° rotate transition frames once per render so sampling and painting
+        // can never disagree on the boundary frame.
+        let rotate_sample = if let Some(anim) = self.rotate_anim.as_mut() {
+            match anim.sample() {
+                Some(sample) => {
+                    self.schedule_next_frame(window, cx);
+                    Some(sample)
+                }
+                None => {
+                    self.commit_rotate_anim(cx);
+                    None
+                }
             }
-        }
+        } else {
+            None
+        };
 
         // Step VSync-locked Picasa smooth zoom / flick-pan inertia before painting this frame.
         if self.active_image.is_some() && self.motion.is_active() && self.rotate_anim.is_none() {
@@ -1735,14 +1827,14 @@ impl Render for PixSeeApp {
             let (vp_w, vp_h) = self.effective_viewport_size();
             let (img_w, img_h) = self.effective_image_size();
             let (still_active, zoom_just_settled) =
-                self.motion.step(&mut self.viewport, dt, vp_w, vp_h, img_w, img_h);
+                self.motion
+                    .step(&mut self.viewport, dt, vp_w, vp_h, img_w, img_h);
 
             if still_active {
                 if self.motion.is_zooming() {
                     self.zoom_badge_until = Some(now + Duration::from_millis(700));
                 }
-                let entity = cx.entity_id();
-                window.on_next_frame(move |_, cx| cx.notify(entity));
+                self.schedule_next_frame(window, cx);
             } else {
                 self.motion_last_tick = None;
                 if zoom_just_settled {
@@ -1780,7 +1872,7 @@ impl Render for PixSeeApp {
 
         let p = Palette::for_window(window);
         let title_bar = self.render_title_bar(p, window, cx);
-        let canvas_el = self.render_canvas(p, cx);
+        let canvas_el = self.render_canvas(rotate_sample, p, cx);
         let exif_panel = if self.show_exif {
             Some(self.render_exif_panel(p, cx))
         } else {
@@ -1835,12 +1927,8 @@ impl Render for PixSeeApp {
             .on_action(cx.listener(|this, _: &ZoomActualSize, window, cx| {
                 this.set_actual_size(window, cx);
             }))
-            .on_action(cx.listener(|this, _: &RotateCw, window, cx| {
-                this.rotate_cw(window, cx)
-            }))
-            .on_action(cx.listener(|this, _: &RotateCcw, window, cx| {
-                this.rotate_ccw(window, cx)
-            }))
+            .on_action(cx.listener(|this, _: &RotateCw, window, cx| this.rotate_cw(window, cx)))
+            .on_action(cx.listener(|this, _: &RotateCcw, window, cx| this.rotate_ccw(window, cx)))
             .on_action(cx.listener(|this, _: &FlipH, _, cx| this.flip_h(cx)))
             .on_action(cx.listener(|this, _: &FlipV, _, cx| this.flip_v(cx)))
             .on_action(cx.listener(|this, _: &ToggleExif, _, cx| this.toggle_exif_panel(cx)))
@@ -1907,13 +1995,7 @@ impl Render for PixSeeApp {
                     .min_h_0()
                     .w_full()
                     .when_some(sidebar, |el, sb| el.child(sb))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(canvas_el),
-                    )
+                    .child(v_flex().flex_1().min_w_0().h_full().child(canvas_el))
                     .when_some(exif_panel, |el, panel| el.child(panel)),
             )
             .when_some(modal, |el, m| el.child(m))
@@ -2022,7 +2104,7 @@ pub fn run_gui(initial_paths: Vec<PathBuf>) {
         // Explorer starts one process per selected file at nearly the same time. Collect
         // everything until arrivals go quiet, then open a single window / update it.
         let cache_ipc = Arc::clone(&cache);
-        let mut pending: Vec<PathBuf> = initial_paths;
+        let mut pending: Vec<PathBuf> = crate::single_instance::absolutize(&initial_paths);
         let startup_with_paths = !pending.is_empty();
         if !startup_with_paths {
             spawn_viewer_window(Vec::new(), Arc::clone(&cache), cx);
@@ -2065,7 +2147,7 @@ pub fn run_gui(initial_paths: Vec<PathBuf>) {
                     quiet_ticks = 0;
                     total_ticks = 0;
                     let cache = Arc::clone(&cache_ipc);
-                    let _ = cx.update(|cx| dispatch_paths(paths, &cache, cx));
+                    cx.update(|cx| dispatch_paths(paths, &cache, cx));
                 }
             }
         })

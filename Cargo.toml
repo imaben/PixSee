@@ -37,6 +37,7 @@ gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 gpui-kit-assets = { version = "1.0.0", default-features = false, features = ["gpui-pre", "bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "pnm", "tga", "qoi", "hdr"] }
+interprocess = "2"
 kamadak-exif = "0.6"
 lru = "0.12"
 minisign-verify = "0.3"

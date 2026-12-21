@@ -8,7 +8,8 @@ use psd::Psd;
 use std::path::Path;
 
 pub fn decode_psd(path: &Path, exif: ExifReport) -> Result<DecodedImage> {
-    let bytes = std::fs::read(path).with_context(|| format!("Failed to read PSD {}", path.display()))?;
+    let bytes =
+        std::fs::read(path).with_context(|| format!("Failed to read PSD {}", path.display()))?;
     let psd = Psd::from_bytes(&bytes).map_err(|e| anyhow!("PSD parse failed: {e}"))?;
 
     let width = psd.width();

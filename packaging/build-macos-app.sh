@@ -114,6 +114,55 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${VERSION}</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Image</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.jpeg</string>
+                <string>public.png</string>
+                <string>public.tiff</string>
+                <string>com.compuserve.gif</string>
+                <string>public.heic</string>
+                <string>public.svg-image</string>
+                <string>public.webp</string>
+                <string>com.microsoft.bmp</string>
+                <string>public.camera-raw-image</string>
+                <string>public.image</string>
+            </array>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>jpg</string>
+                <string>jpeg</string>
+                <string>png</string>
+                <string>gif</string>
+                <string>webp</string>
+                <string>tif</string>
+                <string>tiff</string>
+                <string>bmp</string>
+                <string>ico</string>
+                <string>heic</string>
+                <string>heif</string>
+                <string>svg</string>
+                <string>psd</string>
+                <string>avif</string>
+                <string>dng</string>
+                <string>cr2</string>
+                <string>cr3</string>
+                <string>nef</string>
+                <string>arw</string>
+                <string>raf</string>
+                <string>orf</string>
+                <string>rw2</string>
+            </array>
+        </dict>
+    </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.photography</string>
     <key>LSMinimumSystemVersion</key>

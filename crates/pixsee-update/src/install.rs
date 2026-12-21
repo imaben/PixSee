@@ -106,9 +106,8 @@ fn macos_install(artifact: &Path) -> Result<(), UpdateError> {
     if !status.success() {
         return Err(UpdateError::message("failed to unpack the macOS update"));
     }
-    let unpacked = find_app_bundle(&stage).ok_or_else(|| {
-        UpdateError::message("the update archive did not contain PixSee.app")
-    })?;
+    let unpacked = find_app_bundle(&stage)
+        .ok_or_else(|| UpdateError::message("the update archive did not contain PixSee.app"))?;
     let pid = std::process::id();
     let script = format!(
         "#!/bin/bash\nset -e\nwhile kill -0 {pid} 2>/dev/null; do sleep 0.2; done\nrm -rf \"{dst}\"\n/usr/bin/ditto \"{src}\" \"{dst}\"\nopen \"{dst}\" --args {UPDATED_ARG}\n",

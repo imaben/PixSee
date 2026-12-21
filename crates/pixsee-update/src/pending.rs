@@ -40,8 +40,8 @@ pub fn store(
     let temp = dir.join(format!("{}.partial", pending.file));
     std::fs::write(&temp, bytes)?;
     std::fs::rename(&temp, &artifact)?;
-    let record = serde_json::to_vec_pretty(pending)
-        .map_err(|err| UpdateError::message(err.to_string()))?;
+    let record =
+        serde_json::to_vec_pretty(pending).map_err(|err| UpdateError::message(err.to_string()))?;
     let meta_temp = dir.join(format!("{PENDING_FILE}.partial"));
     std::fs::write(&meta_temp, record)?;
     std::fs::rename(meta_temp, pending_path())?;

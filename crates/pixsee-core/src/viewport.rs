@@ -232,7 +232,8 @@ impl ViewportState {
     }
 
     pub fn clamp_pan(&mut self, vp_w: f32, vp_h: f32, img_w: f32, img_h: f32) {
-        let (cx, cy) = clamp_pan_coords(self.pan_x, self.pan_y, self.zoom, vp_w, vp_h, img_w, img_h);
+        let (cx, cy) =
+            clamp_pan_coords(self.pan_x, self.pan_y, self.zoom, vp_w, vp_h, img_w, img_h);
         self.pan_x = cx;
         self.pan_y = cy;
     }
@@ -260,54 +261,20 @@ pub fn clamp_pan_coords(
     img_w: f32,
     img_h: f32,
 ) -> (f32, f32) {
-    clamp_pan_coords_ex(pan_x, pan_y, zoom, vp_w, vp_h, img_w, img_h, true)
-}
-
-/// Soft clamp used mid-zoom: only limits overflow, never force-centers.
-/// Force-centering while `disp <= viewport` fights cursor anchoring and causes a
-/// visible snap/jitter every time zoom crosses the fit threshold.
-pub fn soft_clamp_pan_coords(
-    pan_x: f32,
-    pan_y: f32,
-    zoom: f32,
-    vp_w: f32,
-    vp_h: f32,
-    img_w: f32,
-    img_h: f32,
-) -> (f32, f32) {
-    clamp_pan_coords_ex(pan_x, pan_y, zoom, vp_w, vp_h, img_w, img_h, false)
-}
-
-fn clamp_pan_coords_ex(
-    pan_x: f32,
-    pan_y: f32,
-    zoom: f32,
-    vp_w: f32,
-    vp_h: f32,
-    img_w: f32,
-    img_h: f32,
-    force_center_when_fitting: bool,
-) -> (f32, f32) {
     let disp_w = img_w * zoom;
     let disp_h = img_h * zoom;
 
+    // `max_x = ((disp_w - vp_w) * 0.5).max(0.0)` is continuous across `disp_w == vp_w`,
+    // so clamping smoothly converges to 0.0 as the image shrinks to fit — no snap!
     let px = if disp_w <= vp_w {
-        if force_center_when_fitting {
-            0.0
-        } else {
-            pan_x
-        }
+        0.0
     } else {
         let max_x = (disp_w - vp_w) * 0.5;
         pan_x.clamp(-max_x, max_x)
     };
 
     let py = if disp_h <= vp_h {
-        if force_center_when_fitting {
-            0.0
-        } else {
-            pan_y
-        }
+        0.0
     } else {
         let max_y = (disp_h - vp_h) * 0.5;
         pan_y.clamp(-max_y, max_y)
@@ -397,16 +364,22 @@ impl SmoothViewportMotion {
         self.target_zoom = next_target;
         self.target_fit_mode = FitMode::Custom;
 
-        // Continuous wheel/trackpad events must NOT re-lock the anchor every tick.
-        // Recomputing from a clamp-adjusted pan (or a 1px cursor wobble) makes the
-        // locked image point drift and reads as zoom jitter.
-        if let Some(ZoomMotionMode::Anchored { .. }) = self.mode {
-            self.zoom_active = (self.target_zoom - vp.zoom).abs() > 1e-4;
-            let _ = (cursor_x, cursor_y, vp_w, vp_h);
-            return;
+        // Keep the locked anchor stable across consecutive wheel ticks when the cursor
+        // only wobbles slightly (< 8px). Re-lock only if the user intentionally moved
+        // the pointer to zoom into a different area of the image.
+        if let Some(ZoomMotionMode::Anchored {
+            cursor_x: prev_x,
+            cursor_y: prev_y,
+            ..
+        }) = self.mode
+        {
+            if (cursor_x - prev_x).hypot(cursor_y - prev_y) < 8.0 {
+                self.zoom_active = (self.target_zoom - vp.zoom).abs() > 1e-4;
+                return;
+            }
         }
 
-        // First impulse of a gesture: lock the image point under the cursor.
+        // First impulse of a gesture (or intentional pointer move): lock image point under cursor.
         let cur_zoom = vp.zoom.max(MIN_ZOOM);
         let anchor_u = (cursor_x - vp_w * 0.5 - vp.pan_x) / cur_zoom;
         let anchor_v = (cursor_y - vp_h * 0.5 - vp.pan_y) / cur_zoom;
@@ -513,7 +486,10 @@ impl SmoothViewportMotion {
         img_w: f32,
         img_h: f32,
     ) -> (bool, bool) {
-        let dt = dt.clamp(0.001, 0.05);
+        let dt = dt.clamp(0.0, 0.05);
+        if dt <= 1e-6 {
+            return (self.is_active(), false);
+        }
         let mut zoom_just_settled = false;
 
         if self.zoom_active {
@@ -540,9 +516,11 @@ impl SmoothViewportMotion {
                     anchor_u,
                     anchor_v,
                 }) => {
+                    // Pure deterministic function of `applied_zoom`: zero `dt`-dependent
+                    // oscillation and continuous across the `disp == viewport` boundary.
                     let desired_x = cursor_x - vp_w * 0.5 - anchor_u * applied_zoom;
                     let desired_y = cursor_y - vp_h * 0.5 - anchor_v * applied_zoom;
-                    let (mut cx, mut cy) = soft_clamp_pan_coords(
+                    let (cx, cy) = clamp_pan_coords(
                         desired_x,
                         desired_y,
                         applied_zoom,
@@ -551,27 +529,6 @@ impl SmoothViewportMotion {
                         img_w,
                         img_h,
                     );
-                    // Once the image fits, ease pan back to center with the same
-                    // smoothing alpha so settling does not hard-snap.
-                    let disp_w = img_w * applied_zoom;
-                    let disp_h = img_h * applied_zoom;
-                    if disp_w <= vp_w {
-                        cx += (0.0 - cx) * alpha;
-                    }
-                    if disp_h <= vp_h {
-                        cy += (0.0 - cy) * alpha;
-                    }
-                    if zoom_done {
-                        (cx, cy) = clamp_pan_coords(
-                            cx,
-                            cy,
-                            applied_zoom,
-                            vp_w,
-                            vp_h,
-                            img_w,
-                            img_h,
-                        );
-                    }
                     vp.pan_x = cx;
                     vp.pan_y = cy;
                     if zoom_done {
@@ -684,7 +641,8 @@ mod tests {
         let mut prev_z = vp.zoom;
         let mut settled = false;
         for _ in 0..80 {
-            let (active, just_settled) = motion.step(&mut vp, 1.0 / 120.0, 1000.0, 800.0, 4000.0, 3000.0);
+            let (active, just_settled) =
+                motion.step(&mut vp, 1.0 / 120.0, 1000.0, 800.0, 4000.0, 3000.0);
             assert!(vp.zoom >= prev_z);
             assert!(vp.zoom <= 2.0001);
             let r = vp.image_rect(1000.0, 800.0, 4000.0, 3000.0);
@@ -734,11 +692,48 @@ mod tests {
     }
 
     #[test]
-    fn soft_clamp_does_not_force_center_while_image_fits() {
-        let (px, py) = soft_clamp_pan_coords(40.0, -25.0, 0.5, 1000.0, 800.0, 800.0, 600.0);
-        assert!((px - 40.0).abs() < 1e-4);
-        assert!((py + 25.0).abs() < 1e-4);
-        let (hx, hy) = clamp_pan_coords(40.0, -25.0, 0.5, 1000.0, 800.0, 800.0, 600.0);
-        assert_eq!((hx, hy), (0.0, 0.0));
+    fn zoom_across_fit_threshold_is_continuous_under_variable_dt() {
+        // Portrait image inside landscape viewport: width starts smaller than viewport,
+        // then crosses viewport width mid-zoom. Pan and edges must never jump backward
+        // or oscillate under fluctuating frame times.
+        let (vp_w, vp_h, img_w, img_h) = (1200.0, 800.0, 800.0, 1200.0);
+        let mut vp = ViewportState::default();
+        vp.reset_smart_fit(vp_w, vp_h, img_w, img_h);
+
+        let mut motion = SmoothViewportMotion::default();
+        // Cursor on the right half of the image
+        motion.impulse_zoom_at(&vp, 820.0, 320.0, vp_w, vp_h, 3.0);
+
+        let dts = [0.008, 0.016, 0.006, 0.020, 0.008, 0.014];
+        let mut prev_pan_x = vp.pan_x;
+        let mut prev_rect = vp.image_rect(vp_w, vp_h, img_w, img_h);
+        for i in 0..120 {
+            let dt = dts[i % dts.len()];
+            let (active, settled) = motion.step(&mut vp, dt, vp_w, vp_h, img_w, img_h);
+            let rect = vp.image_rect(vp_w, vp_h, img_w, img_h);
+            // Pan must move monotonically (never jump back on variable dt or settle).
+            assert!(
+                vp.pan_x <= prev_pan_x + 1e-4,
+                "pan_x jumped backward at step {i}: {prev_pan_x} -> {}",
+                vp.pan_x
+            );
+            assert!(
+                rect.width >= prev_rect.width - 1e-4,
+                "width shrank during zoom-in at step {i}"
+            );
+            // Pan change is bounded by the actual size/anchor change — no threshold or settle snap.
+            let dw = rect.width - prev_rect.width;
+            let pan_delta = (vp.pan_x - prev_pan_x).abs();
+            assert!(
+                pan_delta <= dw + 1e-3,
+                "pan_x jumped faster than zoom growth at step {i}: delta={pan_delta}, dw={dw}"
+            );
+            prev_pan_x = vp.pan_x;
+            prev_rect = rect;
+            if settled || !active {
+                break;
+            }
+        }
+        assert!(!motion.is_active());
     }
 }

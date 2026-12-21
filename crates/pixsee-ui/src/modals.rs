@@ -1,6 +1,6 @@
 //! Clean Ace-style modal overlays: Settings (with auto-update), Rename (`F2`), and Shortcuts (`?`).
 
-use crate::i18n::{t, Msg};
+use crate::i18n::{current_locale, t, Locale, Msg};
 use crate::platform;
 use crate::theme::Palette;
 use crate::ui::{h_flex, v_flex, UiButton};
@@ -13,7 +13,11 @@ use pixsee_store::{CanvasBackdrop, ThemePreference, WheelBehavior};
 use pixsee_update::{UpdatePhase, Updater};
 
 impl PixSeeApp {
-    pub(crate) fn render_modal_overlay(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_modal_overlay(
+        &self,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let modal = self.modal.as_ref()?;
         let card = match modal {
             ModalKind::Settings => self.render_settings_card(p, cx),
@@ -132,6 +136,15 @@ impl PixSeeApp {
                         p,
                         cx.listener(|this, _, _, cx| {
                             this.set_backdrop(CanvasBackdrop::DarkGray, cx);
+                        }),
+                    ))
+                    .child(seg_btn(
+                        "set-bg-lt",
+                        t(Msg::BackdropLightGray),
+                        s.backdrop == CanvasBackdrop::LightGray,
+                        p,
+                        cx.listener(|this, _, _, cx| {
+                            this.set_backdrop(CanvasBackdrop::LightGray, cx);
                         }),
                     ))
                     .child(seg_btn(
@@ -315,19 +328,10 @@ impl PixSeeApp {
                         UiButton::new("set-default-opener")
                             .outline()
                             .xsmall()
+                            .disabled(self.setting_default_opener)
                             .label(t(Msg::DefaultOpenerAction))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                match crate::default_opener::setup_as_default_image_opener() {
-                                    Ok(crate::default_opener::DefaultOpenerOutcome::OpenedSystemUi) => {
-                                        this.show_toast(t(Msg::ToastDefaultOpenerOpenedUi), cx);
-                                    }
-                                    Ok(crate::default_opener::DefaultOpenerOutcome::AppliedDefaults) => {
-                                        this.show_toast(t(Msg::ToastDefaultOpenerApplied), cx);
-                                    }
-                                    Err(_) => {
-                                        this.show_toast(t(Msg::ToastDefaultOpenerFailed), cx);
-                                    }
-                                }
+                                this.apply_default_image_opener(cx);
                             }))
                             .render_with(p),
                     ),
@@ -555,23 +559,44 @@ impl PixSeeApp {
     }
 
     fn render_shortcuts_card(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let rows: &[(&str, &str)] = &[
-            ("Wheel / + / -", "Zoom at cursor"),
-            ("Double-click / 0 / 1", "Fit window ↔ 100%"),
-            ("← / →  or  A / D", "Previous / Next image"),
-            ("Home / End", "First / Last image"),
-            ("R / Shift+R / H / V", "Rotate CW / CCW / Flip H / V"),
-            ("I", "Toggle EXIF & Inspector"),
-            ("B", "Toggle Filmstrip"),
-            ("F / F11", "Toggle Fullscreen"),
-            ("T", "Pin Window on Top"),
-            ("S", "Toggle Slideshow"),
-            ("Shift+D", "Toggle RAW Preview / Full"),
-            ("Space / , / .", "Play/Pause GIF & Frame Step"),
-            ("G", "Cycle Canvas Backdrop"),
-            ("Ctrl+C / Ctrl+V", "Copy Image / Paste Clipboard"),
-            ("Ctrl+O / F2 / Del", "Open / Rename / Recycle Bin"),
-        ];
+        let zh = current_locale() == Locale::ChineseSimplified;
+        let rows: &[(&str, &str)] = if zh {
+            &[
+                ("滚轮 / + / -", "光标锚点缩放"),
+                ("双击 / 0 / 1", "适应窗口 ↔ 100% 原尺寸"),
+                ("← / → 或 A / D", "上一张 / 下一张"),
+                ("Home / End", "首张 / 末张"),
+                ("R / Shift+R / H / V", "顺时针 / 逆时针旋转 / 翻转"),
+                ("I", "显示/隐藏 EXIF 检视面板"),
+                ("B", "显示/隐藏缩略图侧边栏"),
+                ("F / F11", "切换全屏"),
+                ("T", "窗口置顶"),
+                ("S", "幻灯片播放"),
+                ("Shift+D", "切换 RAW 预览 / 全尺寸原片"),
+                ("Space / , / .", "动图暂停与逐帧步进"),
+                ("G", "切换画布背景（含棋盘格）"),
+                ("Ctrl+C / Ctrl+V", "复制图片 / 粘贴剪贴板"),
+                ("Ctrl+O / F2 / Del", "打开 / 重命名 / 移入回收站"),
+            ]
+        } else {
+            &[
+                ("Wheel / + / -", "Zoom at cursor"),
+                ("Double-click / 0 / 1", "Fit window ↔ 100%"),
+                ("← / →  or  A / D", "Previous / Next image"),
+                ("Home / End", "First / Last image"),
+                ("R / Shift+R / H / V", "Rotate CW / CCW / Flip H / V"),
+                ("I", "Toggle EXIF & Inspector"),
+                ("B", "Toggle Thumbnail Sidebar"),
+                ("F / F11", "Toggle Fullscreen"),
+                ("T", "Pin Window on Top"),
+                ("S", "Toggle Slideshow"),
+                ("Shift+D", "Toggle RAW Preview / Full"),
+                ("Space / , / .", "Play/Pause GIF & Frame Step"),
+                ("G", "Cycle Canvas Backdrop"),
+                ("Ctrl+C / Ctrl+V", "Copy Image / Paste Clipboard"),
+                ("Ctrl+O / F2 / Del", "Open / Rename / Recycle Bin"),
+            ]
+        };
 
         let mut list = v_flex().w_full().gap(px(5.));
         for (keys, desc) in rows {
@@ -631,6 +656,7 @@ fn modal_shell(
         .id("modal-card")
         .w(width)
         .max_w_full()
+        .max_h_full()
         .rounded(px(10.))
         .overflow_hidden()
         .bg(p.card_bg)
@@ -642,6 +668,7 @@ fn modal_shell(
             h_flex()
                 .h(px(40.))
                 .w_full()
+                .flex_shrink_0()
                 .px(px(16.))
                 .items_center()
                 .justify_between()
@@ -664,10 +691,20 @@ fn modal_shell(
                         .render_with(p),
                 ),
         )
-        .child(div().w_full().p(px(16.)).child(body))
+        .child(
+            div()
+                .id("modal-body")
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(16.))
+                .child(body),
+        )
         .child(
             div()
                 .w_full()
+                .flex_shrink_0()
                 .px(px(16.))
                 .py(px(12.))
                 .border_t_1()
