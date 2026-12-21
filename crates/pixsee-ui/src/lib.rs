@@ -8,6 +8,7 @@ pub mod i18n;
 pub mod modals;
 pub mod platform;
 pub mod render_image;
+pub mod rotate_anim;
 pub mod runtime;
 pub mod shortcuts;
 pub mod theme;

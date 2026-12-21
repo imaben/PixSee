@@ -20,5 +20,8 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
+[build-dependencies]
+winres = "0.1"
+
 [lints]
 workspace = true

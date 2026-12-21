@@ -281,7 +281,7 @@ impl PixSeeApp {
                     .xsmall()
                     .icon(Lucide::RotateCcw, px(13.))
                     .tooltip(t(Msg::RotateLeft))
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_ccw(cx)))
+                    .on_click(cx.listener(|this, _, window, cx| this.rotate_ccw(window, cx)))
                     .render_with(p),
             )
             .child(
@@ -290,7 +290,7 @@ impl PixSeeApp {
                     .xsmall()
                     .icon(Lucide::RotateCw, px(13.))
                     .tooltip(t(Msg::RotateRight))
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_cw(cx)))
+                    .on_click(cx.listener(|this, _, window, cx| this.rotate_cw(window, cx)))
                     .render_with(p),
             )
             .child(

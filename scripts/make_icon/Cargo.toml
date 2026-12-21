@@ -1,0 +1,10 @@
+[package]
+name = "make_icon"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico"] }

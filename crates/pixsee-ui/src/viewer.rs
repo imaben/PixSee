@@ -9,6 +9,7 @@ use crate::render_image::rgba_to_render_image;
 use crate::runtime::tokio_rt;
 use crate::shortcuts::*;
 use crate::theme::{set_theme_preference, Palette};
+use crate::rotate_anim::RotateAnim;
 use crate::ui::{
     h_flex, icon, title_bar_window_options, v_flex, SimpleInput, SimpleInputEvent, UiButton,
 };
@@ -17,8 +18,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::{
-    format_zoom_percent, FitMode, Gallery, SmoothViewportMotion, SortOrder, TransformState,
-    ViewportState,
+    format_zoom_percent, FitMode, Gallery, ImageRect, SmoothViewportMotion, SortOrder,
+    TransformState, ViewportState,
 };
 use pixsee_decode::{DecodeCache, DecodedImage, RawDecodeStage};
 use pixsee_store::{
@@ -55,6 +56,7 @@ pub struct PixSeeApp {
     pub(crate) motion_last_tick: Option<Instant>,
     pub(crate) zoom_badge_until: Option<Instant>,
     pub(crate) transform: TransformState,
+    pub(crate) rotate_anim: Option<RotateAnim>,
     pub(crate) canvas_bounds: Bounds<Pixels>,
     pub(crate) dragging: bool,
     pub(crate) drag_last_pos: Option<Point<Pixels>>,
@@ -152,6 +154,7 @@ impl PixSeeApp {
             motion_last_tick: None,
             zoom_badge_until: None,
             transform: TransformState::default(),
+            rotate_anim: None,
             canvas_bounds: Bounds::default(),
             dragging: false,
             drag_last_pos: None,
@@ -278,6 +281,7 @@ impl PixSeeApp {
         let Some(entry) = self.gallery.current().cloned() else {
             self.active_image = None;
             self.gpu_frames.clear();
+            self.rotate_anim = None;
             self.loading = false;
             cx.notify();
             return;
@@ -286,6 +290,7 @@ impl PixSeeApp {
         self.load_epoch += 1;
         let epoch = self.load_epoch;
         self.transform = TransformState::default();
+        self.rotate_anim = None;
         self.error_message = None;
         self.anim_frame = 0;
         self.anim_playing = true;
@@ -345,6 +350,7 @@ impl PixSeeApp {
         self.active_image = Some(decoded);
         self.gpu_frames = frames;
         self.anim_frame = 0;
+        self.rotate_anim = None;
 
         let (vp_w, vp_h) = self.effective_viewport_size();
         self.motion.stop();
@@ -433,6 +439,14 @@ impl PixSeeApp {
     }
 
     fn rebuild_transformed_frames(&mut self, cx: &mut Context<Self>) {
+        self.rebuild_transformed_frames_inner(true, cx);
+    }
+
+    fn rebuild_transformed_frames_keep_zoom(&mut self, cx: &mut Context<Self>) {
+        self.rebuild_transformed_frames_inner(false, cx);
+    }
+
+    fn rebuild_transformed_frames_inner(&mut self, reset_fit: bool, cx: &mut Context<Self>) {
         let Some(img) = self.active_image.clone() else {
             return;
         };
@@ -450,7 +464,14 @@ impl PixSeeApp {
         let (vp_w, vp_h) = self.effective_viewport_size();
         self.motion.stop();
         self.motion_last_tick = None;
-        self.viewport.reset_smart_fit(vp_w, vp_h, ew, eh);
+        if reset_fit {
+            self.viewport.reset_smart_fit(vp_w, vp_h, ew, eh);
+        } else {
+            self.viewport.fit_mode = FitMode::Custom;
+            self.viewport.pan_x = 0.0;
+            self.viewport.pan_y = 0.0;
+            self.viewport.clamp_pan(vp_w, vp_h, ew, eh);
+        }
         cx.notify();
     }
 
@@ -651,14 +672,76 @@ impl PixSeeApp {
         self.kick_smooth_motion(true, window, cx);
     }
 
-    pub(crate) fn rotate_cw(&mut self, cx: &mut Context<Self>) {
-        self.transform.rotate_cw();
-        self.rebuild_transformed_frames(cx);
+    pub(crate) fn rotate_cw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_rotate_anim(true, window, cx);
     }
 
-    pub(crate) fn rotate_ccw(&mut self, cx: &mut Context<Self>) {
-        self.transform.rotate_ccw();
-        self.rebuild_transformed_frames(cx);
+    pub(crate) fn rotate_ccw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_rotate_anim(false, window, cx);
+    }
+
+    fn begin_rotate_anim(&mut self, cw: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_image.is_none() {
+            return;
+        }
+        // Finish any in-flight spin before starting another.
+        if self.rotate_anim.is_some() {
+            self.commit_rotate_anim(cx);
+        }
+
+        let Some(img) = self.active_image.clone() else {
+            return;
+        };
+        let frame_idx = self.anim_frame.min(img.frames.len().saturating_sub(1));
+        let Some(frame) = img.transform_frame(frame_idx, self.transform) else {
+            if cw {
+                self.transform.rotate_cw();
+            } else {
+                self.transform.rotate_ccw();
+            }
+            self.rebuild_transformed_frames(cx);
+            return;
+        };
+
+        let (vp_w, vp_h) = self.effective_viewport_size();
+        let (img_w, img_h) = self.effective_image_size();
+        let start = self.viewport.image_rect(vp_w, vp_h, img_w, img_h);
+        let start_rect = (start.left, start.top, start.width, start.height);
+
+        let anim = if cw {
+            RotateAnim::start_cw(&frame.rgba, frame.width, frame.height, start_rect)
+        } else {
+            RotateAnim::start_ccw(&frame.rgba, frame.width, frame.height, start_rect)
+        };
+
+        if let Some(anim) = anim {
+            self.motion.stop();
+            self.motion_last_tick = None;
+            self.rotate_anim = Some(anim);
+            let entity = cx.entity_id();
+            window.on_next_frame(move |_, cx| cx.notify(entity));
+            cx.notify();
+        } else {
+            if cw {
+                self.transform.rotate_cw();
+            } else {
+                self.transform.rotate_ccw();
+            }
+            self.rebuild_transformed_frames(cx);
+        }
+    }
+
+    fn commit_rotate_anim(&mut self, cx: &mut Context<Self>) {
+        let Some(anim) = self.rotate_anim.take() else {
+            return;
+        };
+        if anim.is_cw() {
+            self.transform.rotate_cw();
+        } else {
+            self.transform.rotate_ccw();
+        }
+        // Keep current zoom — only swap axes; no smart-fit zoom jump after the spin.
+        self.rebuild_transformed_frames_keep_zoom(cx);
     }
 
     pub(crate) fn flip_h(&mut self, cx: &mut Context<Self>) {
@@ -1167,15 +1250,34 @@ impl PixSeeApp {
         let (img_w, img_h) = self.effective_image_size();
 
         // Keep fit modes responsive to window resizing or side-panel toggling when idle.
-        if self.active_image.is_some() && !self.motion.is_active() {
+        if self.active_image.is_some()
+            && !self.motion.is_active()
+            && self.rotate_anim.is_none()
+        {
             self.viewport.sync_for_viewport(vp_w, vp_h, img_w, img_h);
         }
 
-        let current_tex = self
-            .gpu_frames
-            .get(self.anim_frame.min(self.gpu_frames.len().saturating_sub(1)))
-            .cloned();
-        let rect = self.viewport.image_rect(vp_w, vp_h, img_w, img_h);
+        let rotate_sample = self
+            .rotate_anim
+            .as_mut()
+            .and_then(|anim| anim.sample());
+        let current_tex = if let Some(sample) = rotate_sample.as_ref() {
+            Some(sample.texture.clone())
+        } else {
+            self.gpu_frames
+                .get(self.anim_frame.min(self.gpu_frames.len().saturating_sub(1)))
+                .cloned()
+        };
+        let rect = if let Some(sample) = rotate_sample.as_ref() {
+            ImageRect {
+                left: sample.left,
+                top: sample.top,
+                width: sample.width,
+                height: sample.height,
+            }
+        } else {
+            self.viewport.image_rect(vp_w, vp_h, img_w, img_h)
+        };
 
         let show_zoom_badge = self.active_image.is_some()
             && (self.motion.is_zooming()
@@ -1341,7 +1443,8 @@ impl PixSeeApp {
                         let local_x = f32::from(ev.position.x - this.canvas_bounds.origin.x);
                         let local_y = f32::from(ev.position.y - this.canvas_bounds.origin.y);
                         let (vp_w, vp_h) = this.effective_viewport_size();
-                        let factor = 1.28_f32.powf(steps);
+                        // ~10% per wheel notch; HUD +/- buttons stay on the larger 1.28 step.
+                        let factor = 1.10_f32.powf(steps);
                         this.motion.impulse_zoom_at(
                             &this.viewport,
                             local_x,
@@ -1537,8 +1640,22 @@ impl PixSeeApp {
 
 impl Render for PixSeeApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Drive 90° rotate transition frames until the discrete transform commits.
+        if self.rotate_anim.is_some() {
+            let finished = self
+                .rotate_anim
+                .as_mut()
+                .is_some_and(|anim| anim.sample().is_none());
+            if finished {
+                self.commit_rotate_anim(cx);
+            } else {
+                let entity = cx.entity_id();
+                window.on_next_frame(move |_, cx| cx.notify(entity));
+            }
+        }
+
         // Step VSync-locked Picasa smooth zoom / flick-pan inertia before painting this frame.
-        if self.active_image.is_some() && self.motion.is_active() {
+        if self.active_image.is_some() && self.motion.is_active() && self.rotate_anim.is_none() {
             let now = Instant::now();
             let dt = self
                 .motion_last_tick
@@ -1649,8 +1766,12 @@ impl Render for PixSeeApp {
             .on_action(cx.listener(|this, _: &ZoomActualSize, window, cx| {
                 this.set_actual_size(window, cx);
             }))
-            .on_action(cx.listener(|this, _: &RotateCw, _, cx| this.rotate_cw(cx)))
-            .on_action(cx.listener(|this, _: &RotateCcw, _, cx| this.rotate_ccw(cx)))
+            .on_action(cx.listener(|this, _: &RotateCw, window, cx| {
+                this.rotate_cw(window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &RotateCcw, window, cx| {
+                this.rotate_ccw(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &FlipH, _, cx| this.flip_h(cx)))
             .on_action(cx.listener(|this, _: &FlipV, _, cx| this.flip_v(cx)))
             .on_action(cx.listener(|this, _: &ToggleExif, _, cx| this.toggle_exif_panel(cx)))
