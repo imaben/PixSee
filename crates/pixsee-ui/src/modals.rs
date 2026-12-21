@@ -628,6 +628,7 @@ fn modal_shell(
                         .ghost()
                         .xsmall()
                         .icon(Lucide::X, px(13.))
+                        .tooltip(t(Msg::Close))
                         .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
                         .render_with(p),
                 ),

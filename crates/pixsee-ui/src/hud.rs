@@ -3,7 +3,7 @@
 
 use crate::i18n::{t, Msg};
 use crate::theme::Palette;
-use crate::ui::{h_flex, icon, render_title_bar_shell, UiButton};
+use crate::ui::{h_flex, icon, render_title_bar_shell, SimpleTooltip, UiButton};
 use crate::viewer::PixSeeApp;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
@@ -103,6 +103,7 @@ impl PixSeeApp {
                                     .xsmall()
                                     .icon(Lucide::Sparkles, px(11.))
                                     .label(t(Msg::RawPreviewBadge))
+                                    .tooltip(t(Msg::LoadFullRaw))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.toggle_raw_full(window, cx);
                                     }))
@@ -135,6 +136,7 @@ impl PixSeeApp {
                                 .ghost()
                                 .xsmall()
                                 .icon(Lucide::FolderOpen, px(13.))
+                                .tooltip(t(Msg::OpenImage))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_file_dialog(window, cx);
                                 }))
@@ -145,6 +147,7 @@ impl PixSeeApp {
                                 .ghost()
                                 .xsmall()
                                 .icon(Lucide::Grid2x2, px(13.))
+                                .tooltip(t(Msg::CycleBackdrop))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cycle_backdrop(cx);
                                 }))
@@ -163,6 +166,11 @@ impl PixSeeApp {
                                     },
                                     px(13.),
                                 )
+                                .tooltip(if self.pinned {
+                                    t(Msg::UnpinWindow)
+                                } else {
+                                    t(Msg::PinWindow)
+                                })
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_pin(window, cx);
                                 }))
@@ -174,6 +182,7 @@ impl PixSeeApp {
                                 .xsmall()
                                 .selected(self.show_exif)
                                 .icon(Lucide::Info, px(13.))
+                                .tooltip(t(Msg::ExifInfo))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_exif_panel(cx);
                                 }))
@@ -184,6 +193,7 @@ impl PixSeeApp {
                                 .ghost()
                                 .xsmall()
                                 .icon(Lucide::Settings, px(13.))
+                                .tooltip(t(Msg::Settings))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_settings_modal(cx);
                                 }))
@@ -220,6 +230,7 @@ impl PixSeeApp {
                     .xsmall()
                     .disabled(!has_multi)
                     .icon(Lucide::ChevronLeft, px(14.))
+                    .tooltip(t(Msg::PrevImage))
                     .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx)))
                     .render_with(p),
             )
@@ -229,6 +240,7 @@ impl PixSeeApp {
                     .xsmall()
                     .disabled(!has_multi)
                     .icon(Lucide::ChevronRight, px(14.))
+                    .tooltip(t(Msg::NextImage))
                     .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx)))
                     .render_with(p),
             )
@@ -238,6 +250,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::ZoomOut, px(14.))
+                    .tooltip(t(Msg::ZoomOut))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.zoom_step(1.0 / 1.28, window, cx);
                     }))
@@ -248,6 +261,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .label(format_zoom_percent(self.viewport.zoom))
+                    .tooltip(t(Msg::FitWindow))
                     .on_click(cx.listener(|this, _, window, cx| this.reset_fit(window, cx)))
                     .render_with(p),
             )
@@ -256,6 +270,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::ZoomIn, px(14.))
+                    .tooltip(t(Msg::ZoomIn))
                     .on_click(cx.listener(|this, _, window, cx| this.zoom_step(1.28, window, cx)))
                     .render_with(p),
             )
@@ -265,6 +280,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::RotateCcw, px(13.))
+                    .tooltip(t(Msg::RotateLeft))
                     .on_click(cx.listener(|this, _, _, cx| this.rotate_ccw(cx)))
                     .render_with(p),
             )
@@ -273,6 +289,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::RotateCw, px(13.))
+                    .tooltip(t(Msg::RotateRight))
                     .on_click(cx.listener(|this, _, _, cx| this.rotate_cw(cx)))
                     .render_with(p),
             )
@@ -281,6 +298,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::FlipHorizontal2, px(13.))
+                    .tooltip(t(Msg::FlipHorizontal))
                     .on_click(cx.listener(|this, _, _, cx| this.flip_h(cx)))
                     .render_with(p),
             )
@@ -290,6 +308,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::Copy, px(13.))
+                    .tooltip(t(Msg::CopyImage))
                     .on_click(cx.listener(|this, _, _, cx| this.copy_current_image(cx)))
                     .render_with(p),
             )
@@ -299,6 +318,7 @@ impl PixSeeApp {
                     .xsmall()
                     .disabled(!has_file)
                     .icon(Lucide::Trash, px(13.))
+                    .tooltip(t(Msg::DeleteToTrash))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.delete_current_to_trash(window, cx);
                     }))
@@ -311,6 +331,7 @@ impl PixSeeApp {
                     .xsmall()
                     .selected(self.show_filmstrip)
                     .icon(Lucide::Images, px(13.))
+                    .tooltip(t(Msg::Filmstrip))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_filmstrip(cx)))
                     .render_with(p),
             )
@@ -327,6 +348,7 @@ impl PixSeeApp {
                         },
                         px(13.),
                     )
+                    .tooltip(t(Msg::Slideshow))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_slideshow(cx)))
                     .render_with(p),
             )
@@ -336,6 +358,7 @@ impl PixSeeApp {
                     .xsmall()
                     .selected(self.show_exif)
                     .icon(Lucide::Info, px(13.))
+                    .tooltip(t(Msg::ExifInfo))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_exif_panel(cx)))
                     .render_with(p),
             )
@@ -344,6 +367,7 @@ impl PixSeeApp {
                     .ghost()
                     .xsmall()
                     .icon(Lucide::Maximize2, px(13.))
+                    .tooltip(t(Msg::Fullscreen))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_fullscreen(window, cx);
                     }))
@@ -391,6 +415,7 @@ impl PixSeeApp {
                         .ghost()
                         .xsmall()
                         .icon(Lucide::SkipBack, px(12.))
+                        .tooltip(t(Msg::AnimPrevFrame))
                         .on_click(cx.listener(|this, _, _, cx| this.anim_step(-1, cx)))
                         .render_with(p),
                 )
@@ -406,6 +431,11 @@ impl PixSeeApp {
                             },
                             px(12.),
                         )
+                        .tooltip(if self.anim_playing {
+                            t(Msg::AnimPause)
+                        } else {
+                            t(Msg::AnimPlay)
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_anim_play(cx)))
                         .render_with(p),
                 )
@@ -414,6 +444,7 @@ impl PixSeeApp {
                         .ghost()
                         .xsmall()
                         .icon(Lucide::SkipForward, px(12.))
+                        .tooltip(t(Msg::AnimNextFrame))
                         .on_click(cx.listener(|this, _, _, cx| this.anim_step(1, cx)))
                         .render_with(p),
                 )
@@ -454,6 +485,9 @@ impl PixSeeApp {
                     .justify_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(p.surface_subtle))
+                    .tooltip(|_, cx| {
+                        cx.new(|_| SimpleTooltip::new(t(Msg::PrevImage))).into()
+                    })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.prev_image(window, cx)))
                     .child(icon(Lucide::ChevronLeft, px(18.), p.text)),
@@ -482,6 +516,9 @@ impl PixSeeApp {
                     .justify_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(p.surface_subtle))
+                    .tooltip(|_, cx| {
+                        cx.new(|_| SimpleTooltip::new(t(Msg::NextImage))).into()
+                    })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| this.next_image(window, cx)))
                     .child(icon(Lucide::ChevronRight, px(18.), p.text)),

@@ -61,6 +61,7 @@ impl PixSeeApp {
                             .ghost()
                             .xsmall()
                             .icon(Lucide::X, px(13.))
+                            .tooltip(t(Msg::Close))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_exif_panel(cx);
                             }))
@@ -218,6 +219,7 @@ impl PixSeeApp {
                                                 .ghost()
                                                 .xsmall()
                                                 .icon(Lucide::Copy, px(11.))
+                                                .tooltip(t(Msg::CopyPath))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.copy_current_path(cx);
                                                 }))
@@ -228,6 +230,7 @@ impl PixSeeApp {
                                                 .ghost()
                                                 .xsmall()
                                                 .icon(Lucide::FolderOpen, px(11.))
+                                                .tooltip(t(Msg::RevealInFolder))
                                                 .on_click(move |_, _, _| {
                                                     platform::reveal_in_folder(&path_for_reveal);
                                                 })

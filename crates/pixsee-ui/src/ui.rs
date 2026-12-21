@@ -38,6 +38,36 @@ pub enum BtnSize {
     Sm,
 }
 
+/// Lightweight hover tip rendered via GPUI's built-in tooltip layer.
+pub struct SimpleTooltip {
+    text: SharedString,
+}
+
+impl SimpleTooltip {
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into() }
+    }
+}
+
+impl Render for SimpleTooltip {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let p = Palette::for_window(window);
+        div()
+            .m(px(6.))
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(6.))
+            .bg(p.hud_bg)
+            .border_1()
+            .border_color(p.hud_border)
+            .shadow_md()
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(p.text)
+            .child(self.text.clone())
+    }
+}
+
 /// Minimalist, snappy pure-GPUI button with Ghost / Outline / Primary variants.
 pub struct UiButton {
     id: ElementId,
@@ -46,6 +76,7 @@ pub struct UiButton {
     icon_name: Option<IconName>,
     icon_size: Pixels,
     label: Option<SharedString>,
+    tooltip: Option<SharedString>,
     selected: bool,
     disabled: bool,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
@@ -60,6 +91,7 @@ impl UiButton {
             icon_name: None,
             icon_size: px(13.),
             label: None,
+            tooltip: None,
             selected: false,
             disabled: false,
             on_click: None,
@@ -99,6 +131,11 @@ impl UiButton {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    pub fn tooltip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tip.into());
         self
     }
 
@@ -158,6 +195,7 @@ impl UiButton {
         let fg = if self.disabled { p.text_muted } else { fg };
         let disabled = self.disabled;
         let on_click = self.on_click;
+        let tooltip = self.tooltip;
 
         h_flex()
             .id(self.id)
@@ -174,6 +212,9 @@ impl UiButton {
             .when(disabled, |el| el.opacity(0.45))
             .when(!disabled, |el| {
                 el.cursor_pointer().hover(move |s| s.bg(hover_bg))
+            })
+            .when_some(tooltip, |el, tip| {
+                el.tooltip(move |_, cx| cx.new(|_| SimpleTooltip::new(tip.clone())).into())
             })
             .when_some(self.icon_name, |el, ic| el.child(icon(ic, self.icon_size, fg)))
             .when_some(self.label, |el, lbl| {
@@ -222,6 +263,8 @@ pub fn render_title_bar_shell(
         px(12.)
     };
 
+    // Drag must live only on the content strip. Putting it on the whole bar
+    // makes GPUI's hit-test prefer Drag over Min/Max/Close (first match wins).
     let mut bar = h_flex()
         .id("pixsee-titlebar")
         .h(px(34.))
@@ -233,11 +276,27 @@ pub fn render_title_bar_shell(
         .bg(p.titlebar_bg)
         .border_b_1()
         .border_color(p.hairline)
-        .window_control_area(WindowControlArea::Drag)
-        .child(div().flex_1().min_w_0().h_full().child(content));
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .window_control_area(WindowControlArea::Drag)
+                .child(content),
+        );
 
     #[cfg(not(target_os = "macos"))]
     {
+        use crate::i18n::{t, Msg};
+
+        let max_tip = if is_maximized {
+            t(Msg::RestoreWindow)
+        } else {
+            t(Msg::MaximizeWindow)
+        };
+        let min_tip = t(Msg::MinimizeWindow);
+        let close_tip = t(Msg::CloseWindow);
+
         bar = bar.child(
             h_flex()
                 .h_full()
@@ -253,6 +312,9 @@ pub fn render_title_bar_shell(
                         .justify_center()
                         .window_control_area(WindowControlArea::Min)
                         .hover(|s| s.bg(p.hover_bg))
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| SimpleTooltip::new(min_tip.clone())).into()
+                        })
                         .child(icon(IconName::Minus, px(12.), p.text_secondary)),
                 )
                 .child(
@@ -265,6 +327,9 @@ pub fn render_title_bar_shell(
                         .justify_center()
                         .window_control_area(WindowControlArea::Max)
                         .hover(|s| s.bg(p.hover_bg))
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| SimpleTooltip::new(max_tip.clone())).into()
+                        })
                         .child(icon(
                             if is_maximized {
                                 IconName::Minimize2
@@ -285,6 +350,9 @@ pub fn render_title_bar_shell(
                         .justify_center()
                         .window_control_area(WindowControlArea::Close)
                         .hover(|s| s.bg(p.danger))
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| SimpleTooltip::new(close_tip.clone())).into()
+                        })
                         .child(icon(IconName::X, px(13.), p.text_secondary)),
                 ),
         );
