@@ -562,7 +562,7 @@ impl PixSeeApp {
         let zh = current_locale() == Locale::ChineseSimplified;
         let rows: &[(&str, &str)] = if zh {
             &[
-                ("滚轮 / + / -", "光标锚点缩放"),
+                ("滚轮 / 捏合 / + / -", "光标锚点缩放"),
                 ("双击 / 0 / 1", "适应窗口 ↔ 100% 原尺寸"),
                 ("← / → 或 A / D", "上一张 / 下一张"),
                 ("Home / End", "首张 / 末张"),
@@ -580,7 +580,7 @@ impl PixSeeApp {
             ]
         } else {
             &[
-                ("Wheel / + / -", "Zoom at cursor"),
+                ("Wheel / Pinch / + / -", "Zoom at cursor"),
                 ("Double-click / 0 / 1", "Fit window ↔ 100%"),
                 ("← / →  or  A / D", "Previous / Next image"),
                 ("Home / End", "First / Last image"),

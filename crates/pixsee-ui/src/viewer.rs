@@ -18,8 +18,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_kit_assets::IconName as Lucide;
 use pixsee_core::{
-    format_zoom_percent, FitMode, Gallery, ImageRect, SmoothViewportMotion, SortOrder,
-    TransformState, ViewportState,
+    format_zoom_percent, pinch_zoom_factor, FitMode, Gallery, ImageRect, SmoothViewportMotion,
+    SortOrder, TransformState, ViewportState,
 };
 use pixsee_decode::{DecodeCache, DecodedImage, RawDecodeStage};
 use pixsee_store::{
@@ -734,6 +734,30 @@ impl PixSeeApp {
         }
         self.schedule_next_frame(window, cx);
         cx.notify();
+    }
+
+    /// Trackpad pinch-to-zoom, anchored at the gesture center.
+    ///
+    /// Uses capture-phase delivery and an explicit canvas hit test: GPUI's
+    /// bubble `on_pinch` requires hover, which is suppressed after keyboard
+    /// paging until the pointer moves.
+    fn handle_pinch_zoom(&mut self, ev: &PinchEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal.is_some() || self.active_image.is_none() {
+            return;
+        }
+        if !self.canvas_bounds.contains(&ev.position) {
+            return;
+        }
+        let Some(factor) = pinch_zoom_factor(ev.delta) else {
+            return;
+        };
+        let local_x = f32::from(ev.position.x - self.canvas_bounds.origin.x);
+        let local_y = f32::from(ev.position.y - self.canvas_bounds.origin.y);
+        let (vp_w, vp_h) = self.effective_viewport_size();
+        self.motion
+            .impulse_zoom_at(&self.viewport, local_x, local_y, vp_w, vp_h, factor);
+        self.kick_smooth_motion(true, window, cx);
+        cx.stop_propagation();
     }
 
     pub(crate) fn zoom_step(&mut self, factor: f32, window: &mut Window, cx: &mut Context<Self>) {
@@ -1625,6 +1649,10 @@ impl PixSeeApp {
                         }
                     }
                 }
+            }))
+            // macOS / trackpad pinch-to-zoom (NSEvent Magnify → GPUI PinchEvent)
+            .capture_pinch(cx.listener(|this, ev: &PinchEvent, window, cx| {
+                this.handle_pinch_zoom(ev, window, cx);
             }))
             // Left press: start pan or smooth double-click Fit <-> 100%
             .on_mouse_down(

@@ -6,6 +6,23 @@ use serde::{Deserialize, Serialize};
 pub const MIN_ZOOM: f32 = 0.05;
 pub const MAX_ZOOM: f32 = 32.0;
 
+/// Convert a platform pinch magnification delta into a zoom multiplier.
+///
+/// GPUI reports `PinchEvent.delta` the same way as `NSEvent.magnification`:
+/// positive zooms in, and `0.1` means a 10% increase (`factor = 1.0 + delta`).
+/// Returns `None` when the event is a no-op or the value is unusable.
+pub fn pinch_zoom_factor(delta: f32) -> Option<f32> {
+    if !delta.is_finite() {
+        return None;
+    }
+    let factor = 1.0 + delta;
+    if factor <= 0.0 || (factor - 1.0).abs() < 1e-6 {
+        None
+    } else {
+        Some(factor)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Rotation {
     #[default]
@@ -597,6 +614,16 @@ impl SmoothViewportMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinch_zoom_factor_maps_magnification_to_scale() {
+        assert!((pinch_zoom_factor(0.1).unwrap() - 1.1).abs() < 1e-6);
+        assert!((pinch_zoom_factor(-0.2).unwrap() - 0.8).abs() < 1e-6);
+        assert!(pinch_zoom_factor(0.0).is_none());
+        assert!(pinch_zoom_factor(-1.0).is_none());
+        assert!(pinch_zoom_factor(f32::NAN).is_none());
+        assert!(pinch_zoom_factor(f32::INFINITY).is_none());
+    }
 
     #[test]
     fn smart_fit_does_not_upscale_small_images() {
